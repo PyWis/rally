@@ -39,7 +39,7 @@ function updateHud(dt){
   hud.dmgPct.textContent=Math.round(player.dmg)+'%';
   hud.dmgBar.style.width=player.dmg+'%';
   hud.dmgBar.style.background=player.dmg<40?'#3fc35a':player.dmg<75?'#ffd23f':'#e8322f';
-  setText(hud.wx,raining?(heavyRain?'Doppia pioggia':'Pioggia'):MAP.ice?'Ghiaccio':'Sereno'); hud.wx.classList.toggle('rain',raining||!!MAP.ice);
+  setText(hud.wx,raining?(heavyRain?'Doppia pioggia':'Pioggia'):MAP.ice?'Ghiaccio':MAP.gravity?'Gravità ridotta':MAP.night?'Notte serena':'Sereno'); hud.wx.classList.toggle('rain',raining||!!MAP.ice);
   const fc=raining?null:forecasts.find(f=>f.issued&&!f.done);
   setText(hud.fc,fc?'Previsione: pioggia '+inLaps(fcLaps(fc)):'');
   hud.wearPct.textContent=Math.round(player.wear)+'%'; hud.wearBar.style.width=player.wear+'%';
@@ -52,11 +52,11 @@ function updateHud(dt){
     setText($('ppTitle'),rf?'Bandiera rossa: scegli le gomme':'Scegli le gomme');
     hud.ppT.textContent=Math.max(0,rf?redT:pp.t1+pitStop(pp)-0.5-pp.t).toFixed(1)+' s';
     hud.pitPanel.querySelectorAll('button[data-tyre]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.tyre===choice?'true':'false'); b.disabled=!tyreOk(b.dataset.tyre,rf);});
-    const sl=player.softLeft; $('ppSoft').textContent=rf&&player.tyre==='soft'?'tieni le montate':sl>0?(sl===1?'1 set rimasto':sl+' set rimasti'):'finite';
+    const sl=player.softLeft; $('ppSoft').textContent=MAP.softOnly?'illimitate':rf&&player.tyre==='soft'?'tieni le montate':sl>0?(sl===1?'1 set rimasto':sl+' set rimasti'):'finite';
     if($('ppX').hidden!==rf) $('ppX').hidden=rf;
     if(!rf){
       const bf=hud.pitPanel.querySelector('[data-pp="full"]'), bm=hud.pitPanel.querySelector('[data-pp="map"]');
-      bf.setAttribute('aria-pressed',pp.full?'true':'false');
+      bf.setAttribute('aria-pressed',pp.full?'true':'false'); bf.disabled=!!MAP.fullRepair;
       bm.setAttribute('aria-pressed',pp.map?'true':'false'); bm.disabled=player.mapUsed;
       setText($('ppMap'),player.mapUsed?'già usata':'aggressiva · 1 volta');
     }
@@ -266,6 +266,37 @@ function update(dt){
   updateHud(dt);
 }
 
+const airH=c=>c.air>0&&c.airMax?Math.sin(Math.PI*(1-c.air/c.airMax)):0;
+// notte: un velo scuro con i buchi dei lampioni e dei fari, poi gli aloni colorati di lampioni, lanterne e insegne
+const nightCv=document.createElement('canvas'), nctx=nightCv.getContext('2d');
+function lightHole(g,x,y,r,a){
+  const gr=g.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,'rgba(0,0,0,'+a+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr; g.fillRect(x-r,y-r,2*r,2*r);
+}
+function drawNight(left,top,vw,vh,scale,list){
+  if(nightCv.width!==cv.width||nightCv.height!==cv.height){ nightCv.width=cv.width; nightCv.height=cv.height; }
+  const g=nctx, inV=(x,y,r)=>x>left-r&&x<left+vw+r&&y>top-r&&y<top+vh+r;
+  g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.clearRect(0,0,nightCv.width,nightCv.height);
+  g.fillStyle=MAP.nightShade||'rgba(5,7,26,.84)'; g.fillRect(0,0,nightCv.width,nightCv.height);
+  g.setTransform(scale,0,0,scale,-left*scale,-top*scale); g.globalCompositeOperation='destination-out';
+  for(const l of NIGHT_L) if(inV(l.x,l.y,l.r)) lightHole(g,l.x,l.y,l.r,l.lamp?0.8:0.6);
+  const beams=list.filter(c=>!c.out&&!c.gone).map(c=>({x:c.x,y:c.y,a:c.a}));
+  if(SC){const p=pointAt(SC.s,0); beams.push({x:p.x,y:p.y,a:Math.atan2(T[p.i].ty,T[p.i].tx)});}
+  for(const b of beams){
+    const fx=Math.cos(b.a), fy=Math.sin(b.a), R0=360, sp=0.42;
+    const gr=g.createRadialGradient(b.x,b.y,10,b.x,b.y,R0); gr.addColorStop(0,'rgba(0,0,0,.95)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr; g.beginPath(); g.moveTo(b.x+fx*14-fy*10,b.y+fy*14+fx*10);
+    g.arc(b.x,b.y,R0,b.a-sp,b.a+sp); g.lineTo(b.x+fx*14+fy*10,b.y+fy*14-fx*10); g.closePath(); g.fill();
+    lightHole(g,b.x,b.y,70,0.7);
+  }
+  g.globalCompositeOperation='source-over';
+  ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(nightCv,0,0);
+  ctx.setTransform(scale,0,0,scale,-left*scale,-top*scale); ctx.globalCompositeOperation='lighter';
+  for(const l of NIGHT_L){ if(!inV(l.x,l.y,l.r)) continue; const r=l.lamp?l.r*0.45:l.r*0.7;
+    const gr=ctx.createRadialGradient(l.x,l.y,0,l.x,l.y,r); gr.addColorStop(0,l.c); gr.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gr; ctx.fillRect(l.x-r,l.y-r,2*r,2*r); }
+  ctx.globalCompositeOperation='source-over';
+}
 function render(){
   const scale=cam.zoom*dpr, vw=cv.width/scale, vh=cv.height/scale;
   const sx=(Math.random()-.5)*cam.shake, sy=(Math.random()-.5)*cam.shake;
@@ -296,8 +327,8 @@ function render(){
   const drawList=cars.filter(vis).sort((a,b)=>(a===player)-(b===player));
   for(const c of drawList){
     const snapA=dirOf(c.a)/DIRS*Math.PI*2;
-    const k=c.sink>0?Math.max(0.2,c.sink/0.9):1;
-    ctx.save(); ctx.translate(c.x+5,c.y+6); ctx.rotate(snapA); ctx.fillStyle='rgba(0,0,0,.32)';
+    const k=c.sink>0?Math.max(0.2,c.sink/0.9):1, h=airH(c);   // in volo l’ombra si allontana
+    ctx.save(); ctx.translate(c.x+5+h*30,c.y+6+h*36); ctx.rotate(snapA); ctx.fillStyle='rgba(0,0,0,'+(0.32-0.12*h).toFixed(3)+')';
     ctx.fillRect(-20*k,-10*k,40*k,20*k); ctx.restore();
   }
   for(const c of drawList){
@@ -305,7 +336,7 @@ function render(){
     const dir=dirOf(c.a), snapA=dir/DIRS*Math.PI*2;
     const k=c.sink>0?Math.max(0.2,c.sink/0.9):1;
     ctx.globalAlpha=c.out?(c.hold?1:Math.max(0,1-Math.max(0,c.outT-(c.engine?5:2)))):k;
-    const size=SPR/RES*k;
+    const size=SPR/RES*k*(1+0.4*airH(c));   // in volo l’auto sembra più grande
     ctx.drawImage(c.spr[dir],c.x-size/2,c.y-size/2,size,size);
     if(c.out){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(snapA);ctx.fillStyle='rgba(20,15,10,.6)';ctx.fillRect(-20,-10,40,20);ctx.restore();}
     ctx.globalAlpha=1;
@@ -322,6 +353,8 @@ function render(){
     ctx.fillStyle='#000'; ctx.beginPath(); ctx.moveTo(x-9,y-3); ctx.lineTo(x+9,y-3); ctx.lineTo(x,y+9); ctx.fill();
     ctx.fillStyle='#ffd23f'; ctx.beginPath(); ctx.moveTo(x-6,y-1); ctx.lineTo(x+6,y-1); ctx.lineTo(x,y+6); ctx.fill();
   }
+
+  if(MAP.night) drawNight(left,top,vw,vh,scale,drawList);
 
   if(rainLevel>0.01){
     ctx.setTransform(1,0,0,1,0,0);

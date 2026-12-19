@@ -49,7 +49,7 @@ function awardPoints(table=POINTS[CH.pts],endRound=true,resetLast=true){
   if(done&&endRound){   // campionato concluso: sblocchi
     const champ=champTable()[0].r.player, before=unlockSet();
     if(CH.kind==='fia'){ SAVE.gpDone=(SAVE.gpDone|0)+1; if(champ) SAVE.gpWon=true; }
-    else if(CH.kind==='endu'){ if(champ) SAVE.sydUntil=Date.now()+SYD_DAYS*DAY; }   // Sydney aperta 7 giorni (ogni vittoria li fa ripartire)
+    else if(CH.kind==='endu'){ if(champ) SAVE.sydUntil=Date.now()+SYD_DAYS*DAY; }   // GP internazionali aperti 7 giorni (ogni vittoria li fa ripartire)
     else if(champ) SAVE.classicWon=true;
     CH.newUnlocks=newUnlocks(before);
   }
@@ -253,11 +253,12 @@ function gpShow(o){
   $('gpTyreBox').hidden=!o.tyres;
   if(o.tyres){
     const left=o.tyres==='q'?GP.softQ.tu:GP.softR.tu;
-    GP.tyreNext='hard';
+    GP.tyreNext=fixTyre('hard');
     const box=$('gpTyreBox'), soft=box.querySelector('[data-gptyre="soft"]');
     box.querySelector('[data-gptyre="wet"]').disabled=!!MAP.ice;   // ghiaccio: niente gomme da pioggia
-    soft.disabled=!(left>0); $('gpSoftLeft').textContent=left>0?(left===1?'1 set rimasto':left+' set rimasti'):'finite';
-    press(box.querySelectorAll('.opt'),box.querySelector('[data-gptyre="hard"]'));
+    box.querySelector('[data-gptyre="hard"]').disabled=!!MAP.softOnly;   // Salina: niente dure
+    soft.disabled=!(left>0); $('gpSoftLeft').textContent=MAP.softOnly?'illimitate':left>0?(left===1?'1 set rimasto':left+' set rimasti'):'finite';
+    press(box.querySelectorAll('.opt'),box.querySelector('[data-gptyre="'+GP.tyreNext+'"]'));
   }
   $('finish').hidden=false; $('finish').scrollTop=0;
 }
@@ -265,7 +266,7 @@ function gpRaceFinish(){
   endShown=true; finLive=true; SAVE.played[MAP.id]=true; store(); licRun();
   const fin=GP.phase===(GP.endu?'endu':'final'), mid=GP.endu&&GP.phase==='final';
   const what=GP.phase==='sprint'?'Sprint '+GP.sprintLaps+' giri':GP.phase==='endu'?'Gara 24 minuti':'Gara '+GP.finalLaps+' giri';
-  gpShow({sub:MAP.name+' · '+(GP.endu?'Endurance':GP.sydney?'GP di Sydney':'Gran Premio')+' · '+what,
+  gpShow({sub:MAP.name+' · '+(GP.endu?'Endurance':GP.sydney?'GP di '+MAP.name:'Gran Premio')+' · '+what,
     title:player.out?(player.dsq?'Squalificato':'Ritirata'):(player.finishPos===1?'Vittoria!':player.finishPos+'° posto'),
     text:(player.out?(player.dsq?'Bandiera nera al giro ':'Ritirata al giro ')+lapLabel(player)+'.':player.finishPos+'° posto · giro migliore '+fmt(player.best)+'.')
       +(fin?'':mid?' La griglia della gara di 24 minuti è l’ordine d’arrivo di questa gara.':' La griglia della gara si decide sui giri migliori di questa sprint.')
@@ -273,7 +274,7 @@ function gpRaceFinish(){
     list:standingsHTML(true),next:fin?(CH?'Classifica del campionato':null):mid?'Griglia della gara di 24 minuti':'Griglia della gara',tyres:null});
   GP.next=fin?(CH?'finalDone':null):mid?'enduGrid':'sprintDone';
   if(fin&&!CH&&!GP.sydney){ $('againBtn').hidden=false; $('againBtn').textContent='Nuovo Gran Premio'; }
-  if(fin&&GP.sydney&&!GP.debug&&!player.out&&player.finishPos===1){   // vittoria a Sydney: nome nella hall of fame (non con la Q segreta)
+  if(fin&&GP.sydney&&!GP.debug&&!player.out&&player.finishPos===1){   // vittoria in un GP internazionale: nome nella hall of fame (non con la Q segreta)
     $('hofEntry').hidden=false; $('hofName').value=''; setTimeout(()=>$('hofName').focus(),50);
   }
 }

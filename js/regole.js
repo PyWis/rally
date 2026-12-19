@@ -6,10 +6,14 @@ function hit(c,impact,x,y,side){
   if(c.out||c.hitCd>0||state!=='race'||impact<90) return;
   const pct=side?(Math.random()<0.5?0:1)                      // urto laterale tra auto: 0% o 1%
                :Math.round(5+16*Math.min(1,(impact-90)/360)); // altrimenti da 5% a 21% secondo la violenza
-  c.dmg=Math.min(100,c.dmg+pct); c.hitCd=0.45;
+  c.hitCd=0.45; damage(c,pct,x,y);
+}
+// danni: urti e atterraggi dei salti. Oltre il 50% bandiera arancione, al 100% auto distrutta
+function damage(c,pct,x,y,msg){
+  c.dmg=Math.min(100,c.dmg+pct);
   puff(x??c.x,y??c.y,'#ffd23f',6,170,0.3,4);
   if(c===player&&pct>0){
-    cam.shake=Math.max(cam.shake,3+pct/4); showMsg('Danni +'+pct+'%',0.9,true); sfxHit(pct);
+    cam.shake=Math.max(cam.shake,3+pct/4); showMsg(msg||'Danni +'+pct+'%',msg?1.6:0.9,true); sfxHit(pct);
     const b=$('dmgBox'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
   }
   if(c.dmg>50&&c.dmg<100&&!c.flag&&!(SESSION&&SESSION.kind==='practice')){   // nelle prove libere niente box
@@ -22,6 +26,11 @@ function wreck(c){
   c.out=true; c.outT=0;
   puff(c.x,c.y,'#ff8a1c',18,200,0.6,8); puff(c.x,c.y,'#444',14,120,1.2,10);
   if(c===player){cam.shake=10; showMsg('Auto distrutta',2.5,true); sfxHit(30);}
+}
+function lavaOut(c){
+  c.out=true; c.outT=0; c.vx*=0.2; c.vy*=0.2;
+  puff(c.x,c.y,'#ff6a1c',24,180,0.8,9); puff(c.x,c.y,'#3a3a3a',18,90,1.6,12);
+  if(c===player){cam.shake=9; showMsg('Finito nella lava: ritirato',2.6,true); sfxHit(25);}
 }
 function aquaOut(c){
   c.out=true; c.outT=0; puff(c.x,c.y,'#cfe6ff',20,160,0.8,8);
@@ -43,8 +52,8 @@ function enterPit(c,rFrom){
     else if(c.st.k==='E'||c.st.k==='Q') c.st.done=true;                                     // max gomma e stint lungo si annullano ai box
   }
   // il computer sceglie la riparazione completa quando l’auto è messa male
-  const full=c!==player&&!pen&&c.dmg>=55&&!lastLap(c)&&Math.random()<0.75;
-  c.pit={t:0,sIn,sG,sOut,t1,t2:move-t1,served:false,penalty:pen,red,full,map:false,choice:(c.tyre==='soft'&&c.softLeft<=0)?'hard':c.tyre};
+  const full=!pen&&(MAP.fullRepair||(c!==player&&c.dmg>=55&&!lastLap(c)&&Math.random()<0.75));   // Monte Jump: sempre completa
+  c.pit={t:0,sIn,sG,sOut,t1,t2:move-t1,served:false,penalty:pen,red,full,map:false,choice:fixTyre((c.tyre==='soft'&&c.softLeft<=0)?'hard':c.tyre)};
   if(pen) c.penalty--;   // si sconta uno stop and go per volta
   c.wantPit=false; c.stops++; c.prevRear=null; c.steer=0; c.lapBad=true;   // il giro in cui si rientra non vale
   if(c===player) showMsg(pen?'Stop di penalità: 10 secondi':'Ai box: '+Math.round(pitTotal(c.pit))+' secondi'+(red?' (preavviso −'+red+' s)':''),1.8,true);
@@ -88,12 +97,13 @@ function updatePit(c,dt){
 }
 // gomme nuove: comincia un nuovo stint (si può scegliere di nuovo una strategia)
 function newTyres(c,t){
-  if(t==='soft'){ if(c.softLeft>0) c.softLeft--; else t='hard'; }
+  t=fixTyre(t);
+  if(t==='soft'&&!MAP.softOnly){ if(c.softLeft>0) c.softLeft--; else t='hard'; }
   c.tyre=t; c.wear=0; c.st=null; c.stintUsed=false;
 }
 function aiTyre(c){
   if(raining||rainLevel>0.5) return 'wet';
-  return c.softPref<0.5&&c.softLeft>0?'soft':'hard';
+  return fixTyre(c.softPref<0.5&&c.softLeft>0?'soft':'hard');
 }
 function pitEntryCheck(c,near){
   if(c.pit||c.out||c.finished||state!=='race') return;
