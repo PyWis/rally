@@ -115,10 +115,13 @@ function pitEntryCheck(c,near){
 }
 // ================= limiti della pista e penalità =================
 // Ruote: 4 punti dell’auto (avanti/dietro ±12, ai lati ±8). Un’auto è fuori quando tutte e 4 le ruote
-// sono oltre il bordo della pista: di più di 20 px avviso, di più di 50 px bandiera bianca e nera.
-// Dopo un avviso gli avvisi si fermano per 2 secondi; se la stessa uscita arriva a 50 px l’avviso diventa la penalità.
+// sono oltre il bordo della pista. Fino a 10 px nulla; l’avviso dipende dalla fascia più lontana raggiunta
+// nell’uscita: 10-20 px 10%, 20-30 px 20%, 30-80 px sempre. Oltre 80 px bandiera bianca e nera.
+// Un’uscita dà al massimo un avviso; dopo un avviso gli avvisi si fermano per 2 secondi; se la stessa uscita
+// arriva oltre 80 px l’avviso diventa la penalità.
 // 5 avvisi = stop and go. Dopo 2 stop and go (per qualunque motivo) il successivo è la bandiera nera.
-const TL_WARN=20, TL_PEN=50, TL_CD=2, TL_MAX_WARN=5, SG_MAX=2;
+const TL_FREE=10, TL_PEN=80, TL_CD=2, TL_MAX_WARN=5, SG_MAX=2;
+const TL_BANDS=[[10,0.10],[20,0.20],[30,1]];   // [da px, probabilità dell’avviso] (fino alla fascia dopo)
 // corsia box allargata: comprende la striscia tra la pista e la corsia, dove si entra e si esce dai box
 function nearPit(x,y){
   if(x<PB[0]-140||x>PB[2]+140||y<PB[1]-140||y>PB[3]+140) return false;
@@ -140,10 +143,16 @@ function trackLimits(c,near,dt){
   c.tlCd=Math.max(0,(c.tlCd||0)-dt);
   if(state!=='race'||c.pit||c.out||c.gone||c.sink>0||c.blink>0||c.finished) return;
   const off=wheelsOff(c,near);
-  if(off<=TL_WARN){ c.tlLevel=0; return; }   // almeno una ruota entro 20 px dal bordo: l’uscita è finita
+  if(off<=TL_FREE){ c.tlLevel=0; c.tlBand=0; return; }   // almeno una ruota entro 10 px dal bordo: l’uscita è finita
   const lv=c.tlLevel|0;
-  if(SESSION){   // prove e qualifiche: niente penalità, il giro non vale
-    if(lv<1){ c.tlLevel=1; if(!c.lapBad&&c===player) showMsg('Limiti della pista: giro non valido',1.8,true); c.lapBad=true; }
+  // fascia raggiunta in questa uscita: alla prima entrata in ogni fascia si estrae l’avviso (una volta sola)
+  let band=0; for(let k=0;k<TL_BANDS.length;k++) if(off>TL_BANDS[k][0]) band=k+1;
+  let hit=false;
+  // probabilità condizionata: chi arriva al massimo in una fascia prende l’avviso esattamente con la sua probabilità
+  for(let k=(c.tlBand|0);k<band;k++){ const p0=k?TL_BANDS[k-1][1]:0; if(Math.random()<(TL_BANDS[k][1]-p0)/(1-p0)) hit=true; }
+  if(band>(c.tlBand|0)) c.tlBand=band;
+  if(SESSION){   // prove e qualifiche: niente penalità, il giro non vale (con le stesse regole dell’avviso)
+    if(lv<1&&(hit||off>TL_PEN)){ c.tlLevel=1; if(!c.lapBad&&c===player) showMsg('Limiti della pista: giro non valido',1.8,true); c.lapBad=true; }
     return;
   }
   if(off>TL_PEN&&lv<2){
@@ -152,7 +161,7 @@ function trackLimits(c,near,dt){
     stopGo(c,'fuori pista oltre '+TL_PEN+' px');
     return;
   }
-  if(lv<1&&c.tlCd<=0){
+  if(lv<1&&hit&&c.tlCd<=0){
     c.tlLevel=1; c.tlCd=TL_CD; c.tlWarn=(c.tlWarn|0)+1;
     if(c.tlWarn>=TL_MAX_WARN){ c.tlWarn=0; stopGo(c,TL_MAX_WARN+' avvisi per i limiti della pista'); }
     else if(c===player){ showMsg('Limiti della pista: avviso '+c.tlWarn+'/'+TL_MAX_WARN,1.6,true); sfxBeep(330,0.12); }

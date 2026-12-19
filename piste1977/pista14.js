@@ -1,21 +1,17 @@
 // Rally 1977 · pista: Foresta
 // Formato e campi: vedi piste1977/README.md
-// Stradina stretta e tortuosa nel bosco fitto. Il meteo cambia ogni ora di orologio ("rain":{"hourly":[…]}):
-// tutte le gare della stessa ora hanno la stessa regola. Con più piogge sovrapposte arriva la doppia pioggia.
+// Stradina stretta e tortuosa nel bosco fitto. Meteo giro per giro ("rain":{"perLap":…}): a ogni giro asciutto
+// 50% di pioggia per 2 giri, 20% per 3 giri; a ogni giro che comincia sotto la pioggia 33% di doppia pioggia (1 giro).
 RallyPiste.add({
   id:"foresta",
   name:"Foresta",
-  desc:"Stretta e tortuosa nel bosco fitto · il meteo cambia ogni ora, anche con la doppia pioggia",
+  desc:"Stretta e tortuosa nel bosco fitto · pioggia a ogni giro possibile, anche doppia",
   seed:1907,
   width:136,
   straightWidth:124,
   forests:26,
   trees:2900,
-  rain:{"hourly":[
-    {"name":"sereno","none":true},
-    {"name":"piovaschi","normal":false,"countMin":1,"countMax":2,"lapsMin":1,"lapsMax":3},
-    {"name":"pioggia, doppia possibile","normal":false,"countMin":2,"countMax":3,"lapsMin":3,"lapsMax":6},
-    {"name":"temporale, doppia probabile","normal":false,"countMin":3,"countMax":4,"lapsMin":4,"lapsMax":7}]},
+  rain:{"normal":false,"perLap":{"p2":0.5,"p3":0.2,"double":0.33,"doubleLaps":1}},
   waypoints:[[900,4300],[1800,4400],[2700,4350],[3300,4100],[3500,3600],[3100,3250],[2600,3500],[2100,3300],[2200,2800],[2800,2600],[3600,2700],[4200,3100],[4500,3700],[5100,4100],[5800,3900],[5900,3300],[5400,2900],[5600,2400],[6000,1900],[5700,1300],[5100,1500],[4700,2100],[4100,2000],[3900,1400],[4400,900],[4000,450],[3200,600],[2800,1100],[2200,1400],[1600,1000],[1100,500],[600,900],[800,1600],[500,2300],[900,2900],[600,3500],[700,4000]],
   finish:[1800,4400],
   lakes:[{"x":1500,"y":2450,"rx":330,"ry":230},{"x":4900,"y":3050,"rx":240,"ry":170}],

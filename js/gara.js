@@ -77,12 +77,27 @@ function planRain(){
 //   fixedLaps: pioggia di N giri in ogni gara · chance/times/laps: "times" estrazioni, ognuna con probabilità "chance", di una pioggia di "laps" giri
 //   countMin/countMax + lapsMin/lapsMax: da countMin a countMax piogge, ognuna da lapsMin a lapsMax giri
 //   normal:false: niente pioggia normale · none:true: mai pioggia · due piogge attive insieme = doppia pioggia
+//   perLap:{p2,p3,double,doubleLaps}: a ogni giro senza pioggia probabilità p2 di una pioggia di 2 giri e p3 di 3 giri;
+//     a ogni giro che comincia già sotto la pioggia probabilità "double" di una seconda pioggia di doubleLaps giri (doppia pioggia)
 //   hourly:[{name, …regola},…]: ogni ora di orologio vale una delle regole della lista (vedi hourWeather in js/base.js)
 function planTrackRain(){
   const r=hourWeather(MAP)||MAP.rain, out=[]; if(!r||r.none) return out;
   const nl=TIMED?28:LAPS;
   const add=laps=>{const lap=1+Math.floor(Math.random()*nl), start=(lap-1)*N+(0.15+Math.random()*0.6)*N; out.push({start,end:start+laps*N,laps});};
   if(r.fixedLaps) add(r.fixedLaps);
+  if(r.perLap){   // estrazione giro per giro (Foresta)
+    const q=r.perLap; let main=null;   // pioggia principale in corso
+    for(let lap=1;lap<=nl;lap++){
+      const at=(lap-1)*N, x=Math.random();
+      if(main&&main.end>at){   // il giro comincia sotto la pioggia: forse arriva la seconda
+        if(Math.random()<q.double){ const s=at+(0.05+Math.random()*Math.max(0,Math.min(0.9,(main.end-at)/N-0.1)))*N;
+          out.push({start:s,end:s+(q.doubleLaps||1)*N,laps:q.doubleLaps||1}); }
+      } else if(x<q.p2+q.p3){
+        const laps=x<q.p2?2:3, s=at+(0.15+Math.random()*0.6)*N;
+        main={start:s,end:s+laps*N,laps}; out.push(main);
+      }
+    }
+  }
   // fixed: [[da,a],...] pioggia sicura in quei giri; due periodi sovrapposti = doppia pioggia
   if(r.fixed) for(const [a,b] of r.fixed) out.push({start:(a-1)*N,end:b*N,laps:b-a+1,fixed:true});
   if(r.laps||(r.chance!=null&&r.lapsMin)) for(let k=0;k<(r.times||1);k++) if(Math.random()<(r.chance??1))
