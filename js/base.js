@@ -23,8 +23,7 @@ const chMap=(ch,k)=>{const id=chIds(ch)[k==null?ch.round:k]; return MAPS.find(m=
 
 // ================= salvataggi =================
 const STORE_KEY='rally1977.v1';
-const SAVE={played:{},records:{},ghosts:{},champ:null,audio:true,track:0,
-  lic:{runs:0,lock:0,active:false,reward:null}, licAll:{}, licChamp:{}};   // gara licenza: vedi js/menu.js
+const SAVE={played:{},records:{},ghosts:{},champ:null,audio:true,track:0};   // gare fatte e licenze: vedi js/menu.js
 try{const s=localStorage.getItem(STORE_KEY); if(s) Object.assign(SAVE,JSON.parse(s));}catch(_){}
 function store(){try{localStorage.setItem(STORE_KEY,JSON.stringify(SAVE));}catch(_){}}
 // pista ridisegnata ("layout" nel file della pista): record e fantasma del vecchio tracciato non valgono più.

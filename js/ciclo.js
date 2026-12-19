@@ -120,23 +120,24 @@ function showFinish(){
   // vittoria in una gara singola: conta per gli sblocchi (pista, gara, difficoltà)
   let unl=[];
   const iWon=!player.out&&player.finishPos===1;
-  if(!CH&&iWon){ const before=unlockSet(); recordWin(MAP.id,MODE_KEY,diffSel); unl=newUnlocks(before); }
-  licRun();
-  if(LIC&&!LIC.done) licResult(iWon);
-  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:(LIC?'Gara licenza · ':'')+MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[diffSel].name;
+  if(!CH){ const before=unlockSet();
+    if(iWon&&!LIC) recordWin(MAP.id,MODE_KEY,diffSel);
+    countRun(MODE_KEY,diffSel);
+    if(LIC&&!LIC.done) licResult(iWon);
+    unl=newUnlocks(before); }
+  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:(LIC?'Gara licenza '+DIFFS[LIC.diff].name+' · ':'')+MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[diffSel].name;
   $('finTitle').textContent=player.out?(player.dsq?'Bandiera nera':player.engine?'Motore rotto':'Auto distrutta'):(player.finishPos===1?'Vittoria!':'Traguardo!');
   $('finText').innerHTML=(player.out
     ?(player.dsq?'Squalificato al giro ':'Ritirata al giro ')+lapLabel(player)+(TIMED?'.':' di '+LAPS+'.')
     :player.finishPos+'° posto in '+fmt(player.finishTime)+' · giro migliore '+fmt(player.best)+' · soste ai box '+player.stops)
     +(raceNewRecord?' · nuovo record del giro!':'')
     +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando assegni i punti.':'')
-    +(unl.length?' Sbloccato: '+unl.join(', ')+'.':'')
-    +(LIC?(iWon?'. Licenza superata!':'. Licenza non superata: potrai riprovare dopo '+hm(LIC_LOCK)+' di gioco.'):'');
+    +(LIC?(iWon?' Licenza '+DIFFS[LIC.diff].name+' superata!'+(LIC.diff==='gold'?' ('+Math.min(licWon('gold'),PLAT_WINS)+'/'+PLAT_WINS+' per la Platinum)':'')
+      :' Licenza non superata: per riprovare corri altre '+LIC_RUNS+' gare '+DIFFS[LIC.diff].name+'.'):'')
+    +(unl.length?' Sbloccato: '+unl.join(', ')+'.':'');
   $('finList').innerHTML=standingsHTML(true);
   $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
-  const pick=!!(LIC&&SAVE.lic.reward);   // licenza vinta: prima si sceglie il premio
-  $('licBox').hidden=!pick; if(pick) $('licChoices').innerHTML=licChoicesHTML();
-  $('againBtn').hidden=!!CH||!!LIC; $('menuBtn').hidden=!!CH||pick;
+  $('againBtn').hidden=!!CH||!!LIC; $('menuBtn').hidden=!!CH;
   $('champNext').hidden=!CH; $('champGo').hidden=true; $('champMenu').hidden=true;
   $('finish').hidden=false;
 }
@@ -386,7 +387,6 @@ updateMenu();
 let last=performance.now();
 function frame(t){
   const dt=Math.min(0.033,Math.max(0,(t-last)/1000)); last=t;
-  licTick(dt);   // blocco della licenza: conta il tempo vero passato a guidare
   // nel campionato, a gara finita per te, il resto del gruppo corre a velocità 4×
   // nelle sessioni a tempo senza di te (eliminato, ritirato o già rientrato) il tempo scorre 20×
   const ff=(state==='race'&&SESSION&&(!player||player.out||player.finished))?20
