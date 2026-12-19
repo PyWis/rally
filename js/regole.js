@@ -64,7 +64,8 @@ function updatePit(c,dt){
     if(!p.served&&p.t>p.t1+stop-0.5){
       if(p.penalty){   // stop di penalità: si sta fermi e basta, niente gomme e niente riparazioni
         p.served=true; c.wantPit=false;
-        if(c===player) showMsg('Penalità scontata: niente gomme né riparazioni',1.8,true);
+        if(c.finPend&&!owesStop(c)) finishCar(c);   // dopo il traguardo: la gara finisce alla liberazione dell’auto
+        else if(c===player) showMsg('Penalità scontata: niente gomme né riparazioni',1.8,true);
       } else {
       p.served=true; c.dmg=p.full?0:Math.round(c.dmg/2); c.flag=false; c.wantPit=false;
       newTyres(c,c===player?p.choice:(SESSION&&SESSION.kind==='quali'?aiQualiTyre(c):aiTyre(c)));   // massimo 2 set di morbide
@@ -341,6 +342,8 @@ function lapCheck(c,near,drive,speed,dt){
   c.lastIdx=near.i; c.progress+=d;
   if(c.engineAt!=null&&state==='race'&&!c.pit&&!c.finished&&!c.out&&c.progress>=c.engineAt){c.engineAt=null; engineFail(c); return;}
   if(c===player) c.wrongT=(d<0&&speed>40&&!c.pit)?c.wrongT+dt:Math.max(0,c.wrongT-dt*2);
+  // dopo il traguardo (o in attesa dello stop and go) i giri non contano più: il giro di rientro non cambia l’ordine d’arrivo
+  if(drive&&c.progress>=N&&(c.finPend||(c.finished&&!SESSION))){ c.progress-=N; return; }
   if(drive&&c.progress>=N){
     c.progress-=N; c.laps++;
     // un giro vale solo se fatto tutto in pista: niente rientro ai box, niente uscita dai box, niente corsia box
@@ -377,17 +380,24 @@ function lapCheck(c,near,drive,speed,dt){
     if(ext&&(c!==player||!player.finished)) showMsg('Safety car in pista: si corre un giro in più',2.4,true);
     if(c.emap>0) c.emap--;                                     // la mappa aggressiva dura 3 giri
     if(!fin&&!c.finished) engineRoll(c,c.emap>0?4:1);          // con la mappa il rischio si calcola 4 volte
-    if(fin){
-      c.finished=true; c.finishTime=raceTime; c.finishPos=++finishCount; c.flag=false; c.wantPit=false;
-      if(c===player&&SESSION) showMsg('Sessione conclusa · '+fmt(c.fbest),2.2,true);
-      else if(c===player){
-        showMsg(c.finishPos===1?'Vittoria!':c.finishPos+'° posto',2.5);
-        if(!TIMED){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
-      }
-    } else if(c===player&&!c.finished&&!ext){
+    if(fin&&owesStop(c)){
+      // stop and go da scontare: la gara di quest’auto finisce quando viene liberata dalla sosta di penalità
+      c.finPend=true; if(c!==player) c.wantPit=true;
+      if(c===player) showMsg('Traguardo con lo stop and go da scontare: la tua gara finisce quando riparti dai box',3,true);
+    } else if(fin) finishCar(c);
+    else if(c===player&&!c.finished&&!ext){
       showMsg(SESSION?(!valid?'Giro non valido: passaggio ai box':flying?'Tempo '+fmt(lt)+(lt===c.fbest?' · migliore':''):'Giro di lancio concluso')+recTxt
         :(TIMED?'Giro '+(c.laps+1):c.laps===LAPS-1&&!(SC&&scOver)?'Ultimo giro!':'Giro '+(c.laps+1)+'/'+LAPS)+'  gomme +'+tw+'%'+recTxt,1.8,true);
     }
+  }
+}
+const owesStop=c=>c.penalty>0||!!(c.pit&&c.pit.penalty&&!c.pit.served);
+function finishCar(c){
+  c.finished=true; c.finPend=false; c.finishTime=raceTime; c.finishPos=++finishCount; c.flag=false; c.wantPit=false;
+  if(c===player&&SESSION) showMsg('Sessione conclusa · '+fmt(c.fbest),2.2,true);
+  else if(c===player){
+    showMsg(c.finishPos===1?'Vittoria!':c.finishPos+'° posto',2.5);
+    if(!TIMED){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
   }
 }
 function lastLap(c){
