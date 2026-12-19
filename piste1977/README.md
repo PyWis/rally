@@ -1,17 +1,20 @@
 # Piste di Rally 1977
 
-Ogni pista è un file JavaScript a sé. Il gioco (`Rally 1977.html`) all'avvio carica in ordine
-`piste1977/pista1.js`, `piste1977/pista2.js`, `piste1977/pista3.js`, … e si ferma al primo numero che non trova.
+Ogni pista è un file JavaScript a sé. Il gioco (`index.html`) all'avvio legge `piste1977/elenco.js`, che dice
+quante piste e quante finali ci sono, e carica in ordine `piste1977/pista1.js`, `piste1977/pista2.js`, … fino a quel numero.
 Le piste finali (come Sydney) stanno a parte, in `piste1977/finali/finale1.js`, `finale2.js`, …
+Se `elenco.js` manca, il gioco cerca le piste da solo e si ferma al primo numero che non trova (il browser segnala
+allora un errore 404 per quel file: è innocuo).
 
 - Servono **almeno 12 piste normali**, altrimenti il gioco mostra un avviso e non parte.
 - I numeri devono essere **consecutivi**: se manca `pista7.js`, `pista8.js` e le successive non vengono caricate.
-- Per aggiungere una pista basta creare il file con il numero successivo (es. `pista13.js`).
+- Per aggiungere una pista crea il file con il numero successivo (es. `pista13.js`) e aggiorna `piste:` in `elenco.js`
+  (per una finale, `finali:`).
 - I campionati (Classic, Gran Premio, Endurance) si corrono su tutte le piste.
 - Le piste finali non compaiono nell'elenco delle piste. Quella con `special:"sydney"`
   (o, se manca, la prima finale) è il GP di Sydney.
 
-Il gioco va aperto dalla cartella che contiene anche `piste1977/`. La versione 1976 usa ancora la cartella `piste/`. Funziona sia aprendo il file dal disco sia da un server web.
+Il gioco va aperto dalla cartella che contiene anche `piste1977/`, `js/`, `css/` e `fonts/`. La versione 1976 usa ancora la cartella `piste/`. Funziona sia aprendo il file dal disco sia da un server web.
 
 ## Formato
 
