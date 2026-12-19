@@ -27,6 +27,13 @@ const SAVE={played:{},records:{},ghosts:{},champ:null,audio:true,track:0,
   lic:{runs:0,lock:0,active:false,reward:null}, licAll:{}, licChamp:{}};   // gara licenza: vedi js/menu.js
 try{const s=localStorage.getItem(STORE_KEY); if(s) Object.assign(SAVE,JSON.parse(s));}catch(_){}
 function store(){try{localStorage.setItem(STORE_KEY,JSON.stringify(SAVE));}catch(_){}}
+// pista ridisegnata ("layout" nel file della pista): record e fantasma del vecchio tracciato non valgono più.
+// Le vittorie e gli sblocchi restano.
+{ const LY=SAVE.layouts||(SAVE.layouts={}); let ch=false;
+  for(const m of ALL_MAPS){ const v=m.layout||1; if((LY[m.id]||1)===v) continue;
+    for(const k of Object.keys(SAVE.records)) if(k.startsWith(m.id+':')) delete SAVE.records[k];
+    delete SAVE.ghosts[m.id]; LY[m.id]=v; ch=true; }
+  if(ch) store(); }
 
 // ================= tracciato (dipende dalla pista caricata) =================
 let MAP=null, TH=null, T=[], N=0, SEG=null, S=null, L=1, VS=null, NEXTC_D=null, NEXTC_SIDE=null;

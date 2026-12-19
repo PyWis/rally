@@ -27,6 +27,8 @@ RallyPiste.add({
   waypoints:[[x,y],…],      // punti di controllo del tracciato (anello chiuso), mondo 6400×4800
   finish:[x,y],             // punto più vicino al traguardo
   // facoltativi
+  layout:2,                // versione del tracciato: alzala quando cambi i waypoints, così record e fantasma
+                           // del vecchio tracciato si azzerano (vittorie e sblocchi restano)
   width:170, straightWidth:116,      // larghezza della pista e dei rettilinei
   forests:14, trees:1500, forestsAt:[[x,y,r],…],
   lakes:[{x,y,rx,ry,beach,frozen}], river:[[x,y],…], land:[{x,y,rx,ry,beach}],   // land: isole nel mare
