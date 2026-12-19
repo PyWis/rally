@@ -1,0 +1,358 @@
+// Rally 1977 · HUD, fine gara, aggiornamento, disegno e avvio
+// I file del gioco condividono le variabili globali: vanno caricati nell’ordine di js/avvio.js
+"use strict";
+// ================= ciclo =================
+const cv=$('game'), ctx=cv.getContext('2d');
+let dpr=1,cssW=0,cssH=0;
+function resize(){
+  dpr=Math.min(2,window.devicePixelRatio||1); cssW=innerWidth; cssH=innerHeight;
+  cv.width=Math.round(cssW*dpr); cv.height=Math.round(cssH*dpr);
+  mini.width=MW*dpr; mini.height=MH*dpr;
+}
+addEventListener('resize',resize); resize();
+
+const hud={trk:$('trk'),pos:$('pos'),lap:$('lap'),time:$('time'),best:$('best'),rec:$('rec'),spd:$('spd'),dmgPct:$('dmgPct'),dmgBar:$('dmgBar'),wx:$('wx'),fc:$('fc'),board:$('board'),wearPct:$('wearPct'),wearBar:$('wearBar'),status:$('status'),tyreK:$('tyreK'),pitPanel:$('pitPanel'),ppT:$('ppT'),strat:[...document.querySelectorAll('#strat button')]};
+const unitTxt=k=>SESSION&&SESSION.kind==='quali'?(k>1?k+' minuti':'1 minuto'):(k>1?k+' giri':'1 giro');
+const inLaps=k=>'tra '+unitTxt(k);
+const fcLaps=f=>Math.max(1,Math.ceil((f.rainAt-leadProg)/N));
+function setText(el,v){if(el._v!==v){el.textContent=v;el._v=v;}}
+function updateHud(dt){
+  if($('strat').hidden===!!player) $('strat').hidden=!player;
+  if(!player){
+    if(SESSION&&state==='race'){ setText(hud.trk,MAP.name+' · '+phaseLabel()+' · '+sessionClock()); boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=sessionBoardHTML();} }
+    return;
+  }
+  const st=standings();
+  if(GP) setText(hud.trk,(CH?'GP '+(CH.round+1)+'/'+chLen(CH)+' · ':'')+MAP.name+' · '+phaseLabel());
+  else setText(hud.trk,CH?MAP.name+' · gara '+(raceRound+1)+'/'+chLen(CH):MAP.name+' · '+modeName(MODE_KEY==='time'?'time':MODE_KEY));
+  hud.pos.textContent=(st.indexOf(player)+1)+'/'+cars.length;
+  let remTxt='';   // il tempo rimasto ha una sua casella, così il giro non esce dal pannello
+  if(TIMED){const rem=RACE_SECS-raceTime; hud.lap.textContent=lapLabel(player);
+    remTxt=rem>0?Math.floor(rem/60)+':'+String(Math.floor(rem%60)).padStart(2,'0'):'🏁';}
+  else if(SESSION){ hud.lap.textContent=lapLabel(player); remTxt=sessionClock(); if(remTxt==='bandiera') remTxt='🏁'; }
+  else hud.lap.textContent=lapLabel(player)+'/'+LAPS;
+  {const rc=$('remainCell'); setText($('remain'),remTxt); if(rc.hidden===!!remTxt) rc.hidden=!remTxt;}
+  hud.time.textContent=fmt(player.finished&&!SESSION?player.finishTime:raceTime);
+  hud.best.textContent=fmt(SESSION?player.fbest:player.best);
+  const rec=SAVE.records[recKey()]; setText(hud.rec,rec&&rec.lap?fmt(rec.lap):'–');
+  hud.spd.textContent=player.out?0:Math.round(Math.hypot(player.vx,player.vy)*KMH);
+  hud.dmgPct.textContent=Math.round(player.dmg)+'%';
+  hud.dmgBar.style.width=player.dmg+'%';
+  hud.dmgBar.style.background=player.dmg<40?'#3fc35a':player.dmg<75?'#ffd23f':'#e8322f';
+  setText(hud.wx,raining?(heavyRain?'Doppia pioggia':'Pioggia'):MAP.ice?'Ghiaccio':'Sereno'); hud.wx.classList.toggle('rain',raining||!!MAP.ice);
+  const fc=raining?null:forecasts.find(f=>f.issued&&!f.done);
+  setText(hud.fc,fc?'Previsione: pioggia '+inLaps(fcLaps(fc)):'');
+  hud.wearPct.textContent=Math.round(player.wear)+'%'; hud.wearBar.style.width=player.wear+'%';
+  const ty=TYRES[player.tyre]; hud.tyreK.textContent=ty.name; hud.tyreK.style.color=ty.color;
+  // pannello dei box: alla sosta, e in bandiera rossa prima della ripartenza (solo gomme)
+  const rf=rfPanel(), pp=player.pit, showPanel=rf||!!(pp&&!pp.served&&!pp.penalty);
+  if(hud.pitPanel.hidden===showPanel) hud.pitPanel.hidden=!showPanel;
+  if(showPanel){
+    const choice=rf?(player.rfChoice||player.tyre):pp.choice;
+    setText($('ppTitle'),rf?'Bandiera rossa: scegli le gomme':'Scegli le gomme');
+    hud.ppT.textContent=Math.max(0,rf?redT:pp.t1+pitStop(pp)-0.5-pp.t).toFixed(1)+' s';
+    hud.pitPanel.querySelectorAll('button[data-tyre]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.tyre===choice?'true':'false'); b.disabled=!tyreOk(b.dataset.tyre,rf);});
+    const sl=player.softLeft; $('ppSoft').textContent=rf&&player.tyre==='soft'?'tieni le montate':sl>0?(sl===1?'1 set rimasto':sl+' set rimasti'):'finite';
+    if($('ppX').hidden!==rf) $('ppX').hidden=rf;
+    if(!rf){
+      const bf=hud.pitPanel.querySelector('[data-pp="full"]'), bm=hud.pitPanel.querySelector('[data-pp="map"]');
+      bf.setAttribute('aria-pressed',pp.full?'true':'false');
+      bm.setAttribute('aria-pressed',pp.map?'true':'false'); bm.disabled=player.mapUsed;
+      setText($('ppMap'),player.mapUsed?'già usata':'aggressiva · 1 volta');
+    }
+  }
+  // pulsanti delle strategie
+  for(const b of hud.strat){
+    const k=b.dataset.st, on=!!(player.st&&player.st.k===k&&!player.st.done), dis=!stintOk(player,k);
+    if(b.disabled!==dis) b.disabled=dis;
+    b.classList.toggle('on',on);
+  }
+  let stx='';
+  const passed=[...scPassed].find(([c,t])=>raceTime-t<=SC_GRACE);
+  if(state==='redflag') stx='<span class="red">Bandiera rossa'+(redReason?' · '+redReason:'')+'</span>';
+  else if(player.pit) stx='Box '+Math.max(0,pitTotal(player.pit)-player.pit.t).toFixed(1)+' s';
+  else if(player.penalty&&!player.out) stx='<span class="warn"><i class="bw"></i>Bandiera bianca e nera · stop ai box</span>';
+  else if(heavyRain&&rainNeutral&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="sc">Safety car per doppia pioggia · rientra a montare le gomme da pioggia</span>';
+  else if(heavyRain&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="red">Doppia pioggia: con gomme da asciutto non sterzi</span>';
+  else if(SC&&passed&&!player.out&&!player.finished) stx='<span class="warn">'+passed[0].name+' ti ha passato · riprendi la posizione: '+Math.max(0,SC_GRACE-(raceTime-passed[1])).toFixed(1)+' s</span>';
+  else if(SC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · niente sorpassi</span>';
+  else if(player.flag&&!player.out) stx='<span class="warn"><i class="flag"></i>Rientra ai box</span>';
+  else if(SESSION&&state==='race'&&!player.finished) stx=sessionStatus(st);
+  else if(state==='race'&&!player.finished&&(stintStatus(player)||player.emap>0)) stx=[stintStatus(player),player.emap>0?'Mappa aggressiva · '+(player.emap>1?player.emap+' giri':'1 giro'):''].filter(Boolean).join(' · ');
+  else if(state==='race'&&!player.finished&&(player.boost>0||player.tow)) stx=[player.boost>0?'Boost +'+player.boost+'%':'',player.tow?'Scia':''].filter(Boolean).join(' · ');
+  if(hud.status._v!==stx){hud.status.innerHTML=stx; hud.status._v=stx;}
+  boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=gapsHTML(); if(endShown&&finLive) $('finList').innerHTML=standingsHTML(true);}
+}
+function gapStr(a,b){
+  if(!a.finished&&!b.finished){
+    const d=(a.laps*N+a.progress)-(b.laps*N+b.progress);
+    if(d>=N){const g=Math.floor(d/N); return g+(g>1?' giri':' giro');}
+  }
+  const k=Math.min(a.laps,b.laps);
+  if(k<1||a.cross[k]==null||b.cross[k]==null) return null;
+  return (b.cross[k]-a.cross[k]).toFixed(2);
+}
+function gapsHTML(){
+  if(SESSION) return sessionBoardHTML();
+  const st=standings(), pi=st.indexOf(player);
+  const last=c=>c.lapTimes.length?fmt(c.lapTimes[c.lapTimes.length-1]):'–';
+  const stat=c=>c.out?'rit.':c.pit?'box':null;
+  const fmtG=(g,sign)=>g==null?'–':sign+g;
+  const row=(i,val,me)=>{const c=st[i];return '<li class="'+(me?'me':'')+'"><i style="background:'+c.col.body+'"></i>'+(i+1)+'. '+nameOf(c)+'<span>'+val+'</span></li>';};
+  let h='<li class="hd">Posizioni</li>';
+  if(pi>0){
+    let lv=stat(st[0])||last(st[0]);
+    if(pi===1&&!stat(st[0])){const g=gapStr(st[0],player); if(g!=null) lv+=' −'+g;}
+    h+=row(0,lv,false);
+    if(pi>1) h+=row(pi-1,stat(st[pi-1])||fmtG(gapStr(st[pi-1],player),'−'),false);
+  }
+  h+=row(pi,stat(player)||last(player),true);
+  if(pi<st.length-1) h+=row(pi+1,stat(st[pi+1])||fmtG(gapStr(player,st[pi+1]),'+'),false);
+  return h;
+}
+
+function showFinish(){
+  if(GP){ gpRaceFinish(); return; }
+  endShown=true; finLive=true;
+  $('againBtn').textContent='Corri di nuovo'; $('gpNext').hidden=true; $('gpTyreBox').hidden=true; $('hofEntry').hidden=true;
+  SAVE.played[MAP.id]=true; store();
+  // vittoria in una gara singola: conta per gli sblocchi (pista, gara, difficoltà)
+  let unl=[];
+  if(!CH&&!player.out&&player.finishPos===1){ const before=unlockSet(); recordWin(MAP.id,MODE_KEY,diffSel); unl=newUnlocks(before); }
+  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[diffSel].name;
+  $('finTitle').textContent=player.out?(player.engine?'Motore rotto':'Auto distrutta'):(player.finishPos===1?'Vittoria!':'Traguardo!');
+  $('finText').innerHTML=(player.out
+    ?'Ritirata al giro '+lapLabel(player)+(TIMED?'.':' di '+LAPS+'.')
+    :player.finishPos+'° posto in '+fmt(player.finishTime)+' · giro migliore '+fmt(player.best)+' · soste ai box '+player.stops)
+    +(raceNewRecord?' · nuovo record del giro!':'')
+    +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando assegni i punti.':'')
+    +(unl.length?' Sbloccato: '+unl.join(', ')+'.':'');
+  $('finList').innerHTML=standingsHTML(true);
+  $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
+  $('againBtn').hidden=!!CH; $('menuBtn').hidden=!!CH;
+  $('champNext').hidden=!CH; $('champGo').hidden=true; $('champMenu').hidden=true;
+  $('finish').hidden=false;
+}
+
+const drops=[]; for(let i=0;i<320;i++) drops.push({x:Math.random(),y:Math.random(),s:0.7+Math.random()*0.6,l:0.02+Math.random()*0.03});
+
+function update(dt){
+  if(state==='countdown'){
+    const prev=Math.ceil(countdown); countdown-=dt; const now=Math.ceil(countdown);
+    if(countdown<=0){state='race'; goT=raceTime; showMsg('Via!',0.9); sfxBeep(880,0.35);}
+    else{ if(now!==prev||msgT<=0) showMsg(String(now),1.1); if(now!==lastBeep){lastBeep=now; sfxBeep(440,0.14);} }
+  }
+  if(state==='race'){
+    raceTime+=dt;
+    if(TIMED&&!timeUpShown&&raceTime>=RACE_SECS){timeUpShown=true; showMsg('Tempo scaduto: ultimo giro del leader',2.4,true);}
+    ORDER=standings();
+    const span=Math.max(1,ORDER.length-1);   // boost proporzionale: 1° 0%, ultimo +14%
+    ORDER.forEach((c,i)=>{c.pos=i+1; c.boost=(!SESSION&&!c.out&&!c.finished)?Math.round(BOOST_MAX*i/span):0;});
+  }
+
+  if(state==='redflag'){ redT-=dt; if(redT<=0){ showMsg('Ripartenza dalla griglia',1.2,true); restartFromGrid(); } }
+  if(state==='race'||state==='countdown'||state==='redflag'){
+    updateTow();
+    const sub=2, h=dt/sub;
+    for(let s=0;s<sub;s++){
+      for(const c of cars){
+        const ctrl=(c===player&&!c.finished&&!c.out)?playerCtrl():aiControl(c,h);
+        physics(c,ctrl,h);
+        if(c.blink>0) c.blink-=h;
+      }
+      collideCars();
+    }
+  }
+  if(SESSION&&state==='race') sessionTick();
+  if(state==='race') for(const c of cars) stintTick(c);
+  if(state==='race'&&!SESSION) checkPileup(dt);
+  // registrazione del fantasma (posizioni del giro in corso, 20 al secondo)
+  if(state==='race'&&player&&!player.finished&&!player.out){
+    ghostAcc+=dt;
+    while(ghostAcc>=GHOST_DT){ghostAcc-=GHOST_DT; ghostRec.push(Math.round(player.x),Math.round(player.y),dirOf(player.a));}
+    if(ghostRec.length>3*20*600) ghostRec.length=0;
+  }
+
+  // sorpasso in regime di safety car: bandiera bianca e nera e stop ai box obbligatorio
+  if(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit&&!player.penalty){
+    const ahead=new Set(cars.filter(c=>c!==player&&score(c)>score(player)));
+    const live=c=>!c.pit&&!c.out&&!c.gone&&!c.finished;
+    if(scAhead){
+      // ti ha passato un’auto: hai 3 secondi per riprenderti la posizione senza penalità
+      for(const c of ahead) if(!scAhead.has(c)&&live(c)){ scPassed.set(c,raceTime); showMsg(c.name+' ti ha superato: riprendi la posizione entro '+SC_GRACE+' s',2.2,true); }
+      for(const c of scAhead) if(!ahead.has(c)&&live(c)){
+        const t=scPassed.get(c); scPassed.delete(c);
+        if(t!=null&&raceTime-t<=SC_GRACE){ showMsg('Posizione su '+c.name+' recuperata: nessuna penalità',1.8,true); continue; }
+        player.penalty=true; showMsg('Bandiera bianca e nera: sorpasso con la safety car',2.6,true); break;
+      }
+    }
+    for(const [c,t] of scPassed) if(raceTime-t>SC_GRACE||!ahead.has(c)) scPassed.delete(c);
+    scAhead=player.penalty?null:ahead;
+  } else { scAhead=null; scPassed.clear(); }
+
+  if(SC&&state==='race'){
+    const lead=ORDER.find(c=>!c.out&&!c.gone);
+    if(lead){
+      const g=relS(SC.s-carS(lead));
+      SC.s+=(g>380?140:g<130?SC_SPEED+70:SC_SPEED)*dt;
+      if(g<40) SC.s=carS(lead)+80;
+      const dry=SC.rain&&heavyRain&&cars.some(c=>!c.out&&!c.gone&&!c.finished&&c.tyre!=='wet');
+      if(lead.laps>=SC.endLaps+(dry?2:0)||(lead.laps>=SC.endLaps&&!dry)) endSC();
+    }
+  }
+  // pioggia e previsioni
+  if(state==='race'){
+    if(SESSION&&SESSION.kind==='quali') leadProg=(SESSION.clock0+raceTime)/60*N;   // qualifiche: 1 minuto vale 1 giro
+    else { leadProg=0; for(const c of cars) leadProg=Math.max(leadProg,c.laps*N+c.progress); }
+    const inP=p=>!!p&&leadProg>=p.start&&leadProg<p.end;
+    const a=inP(rainPlan), act=trackRain.filter(inP), tr=act[0], b=act.length>0;
+    {
+      const now=a||b, heavy=(a?1:0)+act.length>=2;
+      if(now!==raining){raining=now; showMsg(now?(b&&!a?'Inizia a piovere · '+unitTxt(tr.laps):'Inizia a piovere'):'Smette di piovere',2.2,true);
+        if(now&&MAP.rain&&MAP.rain.scOnRain&&!SESSION&&!chequered) setTimeout(()=>deploySC({name:'pioggia'}),900);}   // regola della pista: con la pioggia entra la safety car
+      if(heavy!==heavyRain){heavyRain=heavy;
+        // seconda pioggia iniziata nello stesso giro della prima: entra la safety car e chi ha le gomme da asciutto può guidare fino al cambio gomme
+        const lapOf=p=>Math.floor(p.start/N), starts=[a?rainPlan:null,...act].filter(Boolean).map(lapOf);
+        const sameLap=starts.some((l,i)=>starts.indexOf(l)!==i);
+        if(heavy&&sameLap&&!SESSION&&!chequered){ deploySC({name:'doppia pioggia'}); if(SC){ SC.rain=true; rainNeutral=true; } }
+        showMsg(heavy?(rainNeutral?'Doppia pioggia! Safety car: rientra a cambiare le gomme':'Doppia pioggia! Con le gomme da asciutto non si sterza'):'La pioggia cala',2.6,true);}
+    }
+    if(NEUTRAL&&!NEUTRAL.done&&!chequered&&leadProg>=NEUTRAL.at){
+      NEUTRAL.done=true; const z=ZONES.length?ZONES[(Math.random()*ZONES.length)|0]:{name:'incidente'};
+      if(NEUTRAL.sc) deploySC(z,MAP.scLaps); else if(Math.random()<0.75) deploySC(z); else redFlag(z);
+    }
+    if(raceTime>1.2) for(const f of forecasts){
+      if(f.done) continue;
+      if(!f.issued&&leadProg>=f.rainAt-2*N){f.issued=true; f.k=fcLaps(f); showMsg('Meteo: pioggia in arrivo '+inLaps(f.k),2.4,true);}
+      else if(f.issued){
+        const k=fcLaps(f); if(k!==f.k){f.k=k; if(k===1&&leadProg<f.rainAt) showMsg('Meteo: pioggia in arrivo '+inLaps(1),2,true);}
+        if(leadProg>=f.rainAt){f.done=true; if(!f.real) showMsg('Il meteo aveva sbagliato: niente pioggia',2.2,true);}
+      }
+    }
+  }
+  rainLevel+=((raining?1:0)-rainLevel)*Math.min(1,dt*0.35);
+  heavyLevel+=((heavyRain?1:0)-heavyLevel)*Math.min(1,dt*0.5);
+  for(const d of drops){d.y+=d.s*dt*1.7; d.x-=d.s*dt*0.35; if(d.y>1){d.y-=1.05;d.x=Math.random()*1.2;} if(d.x<-0.1)d.x+=1.2;}
+
+  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.94;p.vy*=0.94;}
+
+  const camCar=player&&!player.gone?player:(state!=='intro'?ORDER.find(c=>!c.gone&&!c.out):null);
+  if(camCar){
+    const tx=camCar.x+camCar.vx*0.35, ty=camCar.y+camCar.vy*0.35, k=Math.min(1,dt*4);
+    cam.x+=(tx-cam.x)*k; cam.y+=(ty-cam.y)*k;
+  }
+  const base=Math.max(0.55,Math.min(1.25,Math.min(cssW,cssH)/760));
+  const sp=player?Math.hypot(player.vx,player.vy):0;
+  const tz=base*(1-0.12*Math.min(1,sp/VMAX));
+  cam.zoom+=(Math.max(tz,cssW/W,cssH/H)-cam.zoom)*Math.min(1,dt*2);
+  cam.shake*=Math.exp(-dt*8);
+
+  if(msgT>0){msgT-=dt; if(msgT<=0) msgEl.textContent='';}
+  if(state==='race'&&player&&!player.finished&&!player.out&&player.wrongT>0.8&&msgT<=0){msgEl.textContent='Contromano!';msgEl.classList.add('small');}
+  else if(msgT<=0) msgEl.textContent='';
+
+  if(player&&!SESSION&&state==='race'&&(player.finished||player.out)){
+    endT+=dt;
+    if(!endShown&&endT>1.8) showFinish();
+  }
+  updateHud(dt);
+}
+
+function render(){
+  const scale=cam.zoom*dpr, vw=cv.width/scale, vh=cv.height/scale;
+  const sx=(Math.random()-.5)*cam.shake, sy=(Math.random()-.5)*cam.shake;
+  let left=Math.max(0,Math.min(W-vw,cam.x-vw/2+sx)), top=Math.max(0,Math.min(H-vh,cam.y-vh/2+sy));
+  left=Math.round(left*WRES)/WRES; top=Math.round(top*WRES)/WRES;
+
+  ctx.setTransform(1,0,0,1,0,0); ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(wc,left*WRES,top*WRES,vw*WRES,vh*WRES,0,0,cv.width,cv.height);
+  ctx.setTransform(scale,0,0,scale,-left*scale,-top*scale);
+
+  for(const p of particles){
+    if(p.x<left-40||p.x>left+vw+40||p.y<top-40||p.y>top+vh+40) continue;
+    ctx.globalAlpha=Math.max(0,p.life/p.max)*0.8; ctx.fillStyle=p.color;
+    const s=p.size*(1.6-p.life/p.max); ctx.fillRect(Math.round(p.x/2)*2-s/2,Math.round(p.y/2)*2-s/2,s,s);
+  }
+  ctx.globalAlpha=1;
+
+  // fantasma del giro migliore su questa pista
+  let ghost=null;
+  const G=MAP&&SAVE.ghosts[MAP.id];
+  if(G&&player&&!player.standing&&!player.finished&&!player.out&&state==='race'){
+    const f=(raceTime-player.lapStart)/GHOST_DT, i=Math.floor(f), d=G.d;
+    if(i>=0&&i*3+5<d.length){const u=f-i; ghost={x:d[i*3]+(d[i*3+3]-d[i*3])*u,y:d[i*3+1]+(d[i*3+4]-d[i*3+1])*u,dir:d[i*3+2]};
+      ctx.globalAlpha=0.45; ctx.drawImage(GHOST_SPR[ghost.dir],ghost.x-SPR/RES/2,ghost.y-SPR/RES/2,SPR/RES,SPR/RES); ctx.globalAlpha=1;}
+  }
+
+  const vis=c=>!c.gone&&c.x>left-60&&c.x<left+vw+60&&c.y>top-60&&c.y<top+vh+60;
+  const drawList=cars.filter(vis).sort((a,b)=>(a===player)-(b===player));
+  for(const c of drawList){
+    const snapA=dirOf(c.a)/DIRS*Math.PI*2;
+    const k=c.sink>0?Math.max(0.2,c.sink/0.9):1;
+    ctx.save(); ctx.translate(c.x+5,c.y+6); ctx.rotate(snapA); ctx.fillStyle='rgba(0,0,0,.32)';
+    ctx.fillRect(-20*k,-10*k,40*k,20*k); ctx.restore();
+  }
+  for(const c of drawList){
+    if(c.blink>0&&Math.floor(c.blink*12)%2) continue;
+    const dir=dirOf(c.a), snapA=dir/DIRS*Math.PI*2;
+    const k=c.sink>0?Math.max(0.2,c.sink/0.9):1;
+    ctx.globalAlpha=c.out?(c.hold?1:Math.max(0,1-Math.max(0,c.outT-(c.engine?5:2)))):k;
+    const size=SPR/RES*k;
+    ctx.drawImage(c.spr[dir],c.x-size/2,c.y-size/2,size,size);
+    if(c.out){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(snapA);ctx.fillStyle='rgba(20,15,10,.6)';ctx.fillRect(-20,-10,40,20);ctx.restore();}
+    ctx.globalAlpha=1;
+  }
+  if(SC){
+    const p=pointAt(SC.s,0), dir=dirOf(Math.atan2(T[p.i].ty,T[p.i].tx));
+    ctx.fillStyle='rgba(0,0,0,.32)'; ctx.save(); ctx.translate(p.x+5,p.y+6); ctx.rotate(dir/DIRS*Math.PI*2); ctx.fillRect(-20,-10,40,20); ctx.restore();
+    ctx.drawImage(SC_SPR[dir],p.x-SPR/RES/2,p.y-SPR/RES/2,SPR/RES,SPR/RES);
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(dir/DIRS*Math.PI*2);
+    ctx.fillStyle=(Math.floor(performance.now()/180)%2)?'#ff8a1c':'#ffd23f'; ctx.fillRect(-6,-8,6,16); ctx.restore();
+  }
+  if(player&&!player.gone){
+    const x=Math.round(player.x), y=Math.round(player.y)-34;
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.moveTo(x-9,y-3); ctx.lineTo(x+9,y-3); ctx.lineTo(x,y+9); ctx.fill();
+    ctx.fillStyle='#ffd23f'; ctx.beginPath(); ctx.moveTo(x-6,y-1); ctx.lineTo(x+6,y-1); ctx.lineTo(x,y+6); ctx.fill();
+  }
+
+  if(rainLevel>0.01){
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle='rgba(22,32,58,'+(0.3*rainLevel+0.15*heavyLevel).toFixed(3)+')'; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.strokeStyle='rgba(205,220,245,'+(0.6*rainLevel).toFixed(3)+')'; ctx.lineWidth=1.5*dpr*(1+heavyLevel); ctx.beginPath();
+    const n=Math.floor(drops.length*rainLevel), cw=cv.width, ch=cv.height;
+    for(let i=0;i<n;i++){const d=drops[i],x=d.x*cw,y=d.y*ch; ctx.moveTo(x,y); ctx.lineTo(x+d.l*0.22*ch,y-d.l*ch);}
+    ctx.stroke();
+  }
+
+  const md=mini.width/MW;
+  mctx.setTransform(md,0,0,md,0,0); mctx.imageSmoothingEnabled=false;
+  mctx.drawImage(mbg,0,0);
+  if(engineOn()&&state!=='intro'){ mctx.strokeStyle='rgba(255,138,28,.85)'; mctx.lineWidth=1.5;
+    for(const z of ZONES){mctx.beginPath(); mctx.arc(z.x*MS,z.y*MS,z.r*MS,0,Math.PI*2); mctx.stroke();} }
+  if(SC){const p=pointAt(SC.s,0); mctx.fillStyle='#000'; mctx.fillRect(p.x*MS-3,p.y*MS-3,6,6); mctx.fillStyle='#fff'; mctx.fillRect(p.x*MS-2,p.y*MS-2,4,4);}
+  if(ghost){mctx.strokeStyle='#9fe6ff'; mctx.lineWidth=1; mctx.strokeRect(ghost.x*MS-2.5,ghost.y*MS-2.5,5,5);}
+  for(const c of cars){ if(c.gone||c===player) continue;
+    mctx.fillStyle=c.col.body; mctx.fillRect(c.x*MS-2,c.y*MS-2,4,4); }
+  if(player&&!player.gone){
+    mctx.fillStyle='#000'; mctx.fillRect(player.x*MS-4,player.y*MS-4,8,8);
+    mctx.fillStyle='#ffd23f'; mctx.fillRect(player.x*MS-3,player.y*MS-3,6,6);
+  }
+}
+
+// ================= avvio =================
+loadTrack(MAPS[trackSel]);
+updateMenu();
+let last=performance.now();
+function frame(t){
+  const dt=Math.min(0.033,Math.max(0,(t-last)/1000)); last=t;
+  // nel campionato, a gara finita per te, il resto del gruppo corre a velocità 4×
+  // nelle sessioni a tempo senza di te (eliminato, ritirato o già rientrato) il tempo scorre 20×
+  const ff=(state==='race'&&SESSION&&(!player||player.out||player.finished))?20
+    :((CH||GP)&&endShown&&finLive&&state==='race'&&cars.some(c=>!c.finished&&!c.out&&!c.gone))?(GP?8:4):1;
+  for(let i=0;i<ff;i++) update(dt);
+  render(); audioFrame(); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+$('startBtn').disabled=false;
+// @debug-hook
