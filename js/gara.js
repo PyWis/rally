@@ -65,7 +65,7 @@ function placeGrid(c,slot){
 }
 function pickWeighted(items){let r=Math.random()*items.reduce((s,i)=>s+i[1],0);for(const [v,wt] of items){if((r-=wt)<=0)return v;}return items[items.length-1][0];}
 function planRain(){
-  if(MAP.rain&&(MAP.rain.none||MAP.rain.normal===false)) return null;   // regola della pista
+  if(MAP.rain&&(MAP.rain.none||MAP.rain.normal===false||MAP.rain.hourly)) return null;   // regola della pista
   if(!TIMED&&(LAPS<6||Math.random()>=0.5)) return null;     // 24 minuti: pioggia sicura
   const nl=TIMED?28:LAPS;
   const startLap=pickWeighted(Array.from({length:nl},(_,i)=>[i+1,i===0?2:1]));  // il primo giro vale doppio
@@ -77,8 +77,9 @@ function planRain(){
 //   fixedLaps: pioggia di N giri in ogni gara · chance/times/laps: "times" estrazioni, ognuna con probabilità "chance", di una pioggia di "laps" giri
 //   countMin/countMax + lapsMin/lapsMax: da countMin a countMax piogge, ognuna da lapsMin a lapsMax giri
 //   normal:false: niente pioggia normale · none:true: mai pioggia · due piogge attive insieme = doppia pioggia
+//   hourly:[{name, …regola},…]: ogni ora di orologio vale una delle regole della lista (vedi hourWeather in js/base.js)
 function planTrackRain(){
-  const r=MAP.rain, out=[]; if(!r||r.none) return out;
+  const r=hourWeather(MAP)||MAP.rain, out=[]; if(!r||r.none) return out;
   const nl=TIMED?28:LAPS;
   const add=laps=>{const lap=1+Math.floor(Math.random()*nl), start=(lap-1)*N+(0.15+Math.random()*0.6)*N; out.push({start,end:start+laps*N,laps});};
   if(r.fixedLaps) add(r.fixedLaps);
@@ -152,9 +153,10 @@ function beginRace(o){
   {const inP=p=>!!p&&leadProg>=p.start&&leadProg<p.end; heavyRain=((inP(rainPlan)?1:0)+trackRain.filter(inP).length)>=2; heavyLevel=heavyRain?1:0;}
   for(const c of cars){
     if(o.softs) c.softLeft=o.softs[c.key]??2;
-    let t=o.tyre?o.tyre(c):(c===player?tyreSel:(Math.random()<0.5?'soft':'hard'));
+    if(MAP.softOnly) c.softLeft=99;                              // Salina: morbide senza limite
+    let t=fixTyre(o.tyre?o.tyre(c):(c===player?tyreSel:(Math.random()<0.5?'soft':'hard')));
     if(t==='soft'&&c.softLeft<=0&&!o.keepTyres) t='hard';
-    c.tyre=t; if(t==='soft'&&!o.keepTyres) c.softLeft--;        // la partenza usa un set (non se si tengono le gomme montate)
+    c.tyre=t; if(t==='soft'&&!o.keepTyres&&!MAP.softOnly) c.softLeft--;   // la partenza usa un set (non se si tengono le gomme montate)
   }
   ghostRec=[]; ghostAcc=0; raceNewRecord=false;
   state='countdown'; countdown=3;
@@ -208,13 +210,13 @@ document.querySelectorAll('#strat button').forEach(b=>b.addEventListener('pointe
   e.preventDefault(); if(player) useStint(player,b.dataset.st);
 }));
 // gomme consentite al pannello dei box (in bandiera rossa si possono tenere le morbide montate anche senza set rimasti)
-const tyreOk=(t,keep)=>(t!=='soft'||player.softLeft>0||(keep&&player.tyre==='soft'))&&!(t==='wet'&&MAP.ice);
+const tyreOk=(t,keep)=>(t!=='soft'||player.softLeft>0||(keep&&player.tyre==='soft'))&&!(t==='wet'&&MAP.ice)&&!(t==='hard'&&MAP.softOnly);
 const rfPanel=()=>state==='redflag'&&!floodRestart&&player&&!player.out&&!player.gone&&!player.finished;
 function pitPick(k){
   if(!player) return;
   if(rfPanel()){ if(TYRES[k]&&tyreOk(k,true)) player.rfChoice=k; return; }
   const p=player.pit; if(!p||p.served||p.penalty) return;
-  if(k==='full') p.full=!p.full;
+  if(k==='full'){ if(!MAP.fullRepair) p.full=!p.full; }   // Monte Jump: la riparazione completa è obbligatoria
   else if(k==='map'){ if(!player.mapUsed) p.map=!p.map; }
   else if(TYRES[k]&&tyreOk(k)) p.choice=k;
 }

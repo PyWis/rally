@@ -36,13 +36,15 @@ function store(){try{localStorage.setItem(STORE_KEY,JSON.stringify(SAVE));}catch
   if(ch) store(); }
 
 // ================= tracciato (dipende dalla pista caricata) =================
-let MAP=null, TH=null, T=[], N=0, SEG=null, S=null, L=1, VS=null, NEXTC_D=null, NEXTC_SIDE=null;
+let MAP=null, TH=null, T=[], N=0, SEG=null, S=null, L=1, VS=null, VSR=null, NEXTC_D=null, NEXTC_SIDE=null;
 let F=0, fp=null, STAND=null, PIT=null, PIT_PTS=[], PB=[0,0,0,0], LAKES=[], RIVER=[], ZONES=[], trees=[];
 const STEPS=28;   // punti del tracciato per ogni waypoint: il waypoint k è il punto k*STEPS
 // teleporter ("teleport":[a,b] = waypoint di entrata e di uscita): il tratto tra i due portali non esiste,
 // non si disegna e non si guida. hidOf dà, per ogni segmento del tracciato, 1 se è nel tratto nascosto
 function hidOf(m,M){const h=new Uint8Array(M); if(m.teleport) for(let i=m.teleport[0]*STEPS;i<m.teleport[1]*STEPS;i++) h[i]=1; return h;}
 let HID=new Uint8Array(0), TELE=null;
+// salto ("jump":{wp:k, dmg:12}): punto del tracciato del trampolino e danni all’atterraggio · notte ("night":true): luci dei lampioni
+let JUMP=null, JUMP_DMG=12, NIGHT_L=[];
 function buildTrack(WP){
   const pts=[],n=WP.length;
   for(let i=0;i<n;i++){
@@ -120,6 +122,18 @@ const TYRES={
   soft:{name:'Morbide',k:'M',color:'#ff5a4f',acc:1.10,wear:1.10},
   hard:{name:'Dure',   k:'D',color:'#f3efd8',acc:1.00,wear:1.00},
   wet: {name:'Pioggia',k:'P',color:'#5aa8ff',acc:1.00,wear:1.00}};   // con il sereno usura +40%
+// regole speciali delle piste
+//   softOnly (Salina): le dure non si possono usare e le morbide non finiscono mai
+//   gravity (Luna): meno aderenza laterale e frenate più lunghe (1 = normale)
+//   fullRepair (Monte Jump): a ogni sosta la riparazione è sempre completa
+const fixTyre=t=>(MAP&&MAP.softOnly&&t==='hard')?'soft':t;
+const GRAV=()=>(MAP&&MAP.gravity)||1;
+// meteo che cambia ogni ora (rain:{hourly:[...]}): ogni ora di orologio sceglie uno dei profili, uguale per tutte le gare di quell’ora
+function hourWeather(m){
+  const r=m&&m.rain; if(!r||!r.hourly) return null;
+  const h=Math.floor(Date.now()/3600000), k=(Math.imul(h^(h>>>7),2654435761)>>>0)%r.hourly.length;
+  return r.hourly[k];
+}
 function surfaceAt(x,y,d,i){
   const hw=WD?WD[i]:HALF;
   if(d<hw||inSquare(x,y)) return 0;

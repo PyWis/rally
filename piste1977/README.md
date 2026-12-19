@@ -11,8 +11,8 @@ allora un errore 404 per quel file: è innocuo).
 - Per aggiungere una pista crea il file con il numero successivo (es. `pista13.js`) e aggiorna `piste:` in `elenco.js`
   (per una finale, `finali:`).
 - I campionati (Classic, Gran Premio, Endurance) si corrono su tutte le piste.
-- Le piste finali non compaiono nell'elenco delle piste. Quella con `special:"sydney"`
-  (o, se manca, la prima finale) è il GP di Sydney.
+- Le piste finali non compaiono nell'elenco delle piste: ognuna diventa un **GP internazionale** (oggi Sydney,
+  Buenos Aires e Londra notturna), con un suo pulsante nel menu e le stesse regole (si aprono vincendo l'Endurance).
 
 Il gioco va aperto dalla cartella che contiene anche `piste1977/`, `js/`, `css/` e `fonts/`. La versione 1976 usa ancora la cartella `piste/`. Funziona sia aprendo il file dal disco sia da un server web.
 
@@ -43,7 +43,19 @@ RallyPiste.add({
                                      // non si disegna e non si guida; conviene che prosegua dritto oltre i portali
   colors:{grass,greens,flowers,sand,water,dirt,trees,pines,pineRatio,mini,kerb:[c1,c2],road,…},
   world:[9600,7200], worldRes:0.375, // mondo più grande (solo piste speciali)
-  special:"sydney",                  // solo per la finale di Sydney
+  special:"sydney",                  // solo per le finali: identificativo del GP internazionale
+
+  // regole speciali (tutte facoltative)
+  lava:true,                         // laghi e fiume diventano lava (colora colors.water): chi ci finisce si ritira
+  jump:{wp:17,dmg:12},               // trampolino al waypoint wp: l'auto vola senza controllo, all'atterraggio danni +dmg%
+  fullRepair:true,                   // ai box la riparazione completa è obbligatoria
+  softOnly:true,                     // niente gomme dure: solo morbide, set illimitati
+  gravity:0.55,                      // gravità ridotta: meno grip e frenata, curve più lente (usa rain:{none:true})
+  night:true,                        // gara di notte: fari delle auto e lampioni lungo la pista
+  lampColor:"#ffd27a", nightShade:"rgba(5,7,26,.84)",   // colore dei lampioni e del buio
+  lights:[{x,y,r,c}],                // luci in più nella notte (insegne, lanterne…)
+  rain:{hourly:[{name:"sereno",none:true},{name:"pioggia",normal:false,countMin:2,countMax:3,lapsMin:3,lapsMax:6},…]},
+                                     // meteo che cambia ogni ora (ora reale): ogni ora sceglie un profilo
 
   // funzioni della pista
   obstacles:[{x,y,r}],               // ostacoli circolari in più (es. il faro)

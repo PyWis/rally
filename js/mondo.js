@@ -58,18 +58,19 @@ function loadTrack(m){
     w.setTransform(WRES,0,0,WRES,0,0); GW=Math.ceil(W/CELL); GH=Math.ceil(H/CELL);}
   T=buildTrack(m.waypoints); N=T.length;
   HID=hidOf(m,N); TELE=m.teleport?{iA:m.teleport[0]*STEPS,iB:m.teleport[1]*STEPS}:null;
+  JUMP=m.jump?m.jump.wp*STEPS:null; JUMP_DMG=m.jump&&m.jump.dmg!=null?m.jump.dmg:12;
   SEG=new Float64Array(N); S=new Float64Array(N+1);
   for(let i=0;i<N;i++){const b=T[(i+1)%N];SEG[i]=Math.hypot(b.x-T[i].x,b.y-T[i].y);S[i+1]=S[i]+SEG[i];}
   L=S[N];
   // velocità “sicura” in ogni punto e verso della curva
-  VS=new Float64Array(N); const turn=new Float64Array(N);
+  VS=new Float64Array(N); VSR=new Float64Array(N); const turn=new Float64Array(N);   // VSR: velocità in curva senza il tetto di VMAX
   for(let i=0;i<N;i++){
     const a=T[(i-5+N)%N],b=T[(i+5)%N];
     const sd=wrapA(Math.atan2(b.ty,b.tx)-Math.atan2(a.ty,a.tx)), dth=Math.abs(sd);
     let arc=0; for(let k=-5;k<5;k++) arc+=SEG[(i+k+N)%N];
     const r=dth<1e-4?1e9:arc/dth;
-    VS[i]=Math.min(VMAX,1.9*r,Math.sqrt(1000*r)); turn[i]=sd;
-    if(HID[i]){VS[i]=VMAX; turn[i]=0;}   // nel teleporter si entra a tutta
+    VSR[i]=Math.min(1.9*r,Math.sqrt(1000*r)); VS[i]=Math.min(VMAX,VSR[i]); turn[i]=sd;
+    if(HID[i]){VS[i]=VSR[i]=VMAX; turn[i]=0;}   // nel teleporter si entra a tutta
   }
   // distanza dalla prossima staccata e lato interno della curva (per i sorpassi del computer)
   NEXTC_D=new Float64Array(N); NEXTC_SIDE=new Int8Array(N);
@@ -113,6 +114,14 @@ function loadTrack(m){
         const p=pointAt(s,sg*(WD[i]+16)); gridAdd({x:p.x,y:p.y,r:5}); side.push([p.x,p.y]);
       }
     }
+  }
+  // notte: lampioni lungo la pista, a lati alterni, più le luci proprie della pista ("lights": lanterne, insegne)
+  NIGHT_L=[];
+  if(m.night){
+    let k=0;
+    for(let s=0;s<L;s+=340){ const pi=pointAt(s,0).i; if(HID[pi]) continue;
+      const sg=(k++%2)?1:-1, p=pointAt(s,sg*(WD[pi]+38)); NIGHT_L.push({x:p.x,y:p.y,r:300,c:m.lampColor||'rgba(255,214,150,.55)',lamp:true}); }
+    for(const l of m.lights||[]) NIGHT_L.push({x:l.x,y:l.y,r:l.r||220,c:l.c||'rgba(255,90,90,.6)'});
   }
   // case attorno alle piazze
   BUILDINGS=[];
@@ -358,6 +367,7 @@ function drawWorld(){
     }
   }
   if(TELE) for(const [k,inn] of [[TELE.iA,true],[TELE.iB,false]]) drawPortal(T[k],WD[k],inn);
+  if(JUMP!=null) drawRamp(JUMP);
   // disegni propri della pista (es. Opera House, faro), definiti nel file della pista
   if(typeof MAP.decor==='function'){ w.save(); try{ MAP.decor(w,{R,colors:TH,map:MAP}); }catch(err){ console.error('Pista '+MAP.id+': errore in decor()',err); } w.restore(); }
   for(const t of trees){w.fillStyle='rgba(0,0,0,.28)';w.beginPath();w.ellipse(t.x+7,t.y+9,t.draw*1.05,t.draw*0.9,0,0,Math.PI*2);w.fill();}
@@ -426,6 +436,19 @@ function drawPortal(p,hw,inn){
   for(const sg of [-1,1]){w.fillStyle='#0b1a12'; w.fillRect(-16,sg*(hw+34)-16,32,32); w.fillStyle='#39ff88'; w.fillRect(-9,sg*(hw+34)-9,18,18);}
   w.rotate(-Math.PI/2); w.fillStyle='#d6ffe6'; w.font='bold 22px monospace'; w.textAlign='center'; w.textBaseline='middle';
   w.fillText(inn?'TELEPORT IN':'TELEPORT OUT',0,inn?-34:34);
+  w.restore();
+}
+// trampolino del salto: rampa di legno a strisce di traverso sulla pista e segni della zona d’atterraggio
+function drawRamp(i){
+  const p=T[i], hw=WD[i], a=Math.atan2(p.ty,p.tx);
+  w.save(); w.translate(p.x,p.y); w.rotate(a);
+  w.fillStyle='rgba(0,0,0,.35)'; w.fillRect(-110,-hw-6,120,2*hw+12);
+  for(let k=0;k<8;k++){ w.fillStyle=k%2?'#8a5a2b':'#a8733c'; w.fillRect(-110+k*15,-hw,15,2*hw); }
+  w.fillStyle='#ffd23f'; w.fillRect(0,-hw,10,2*hw);
+  for(let y=-hw;y<hw;y+=24){ w.fillStyle='#1b1b1b'; w.fillRect(0,y,10,12); }
+  w.fillStyle='rgba(255,255,255,.55)';
+  for(const x of [330,430,530]) for(const s of [-1,1]) w.fillRect(x,s*hw*0.55-4,46,8);
+  w.rotate(-Math.PI/2); w.fillStyle='#fff'; w.font='bold 26px monospace'; w.textAlign='center'; w.fillText('JUMP',0,-120);
   w.restore();
 }
 function drawMiniBg(){

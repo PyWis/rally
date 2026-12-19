@@ -91,7 +91,7 @@ function unlockSet(){
   const out=new Set();
   for(const m of MAPS) for(const r of RACES) for(const d of DLIST) if(avail(m.id,r,d)) out.add(m.name+' · '+modeName(r)+' '+DIFFS[d].name);
   if(classicOpen()) out.add('Campionato Classic'); if(gpOpen()) out.add('Campionato Gran Premio');
-  if(enduOpen()) out.add('Campionato Endurance'); if(sydOpen()) out.add('GP di Sydney (7 giorni)');
+  if(enduOpen()) out.add('Campionato Endurance'); if(sydOpen()) out.add('GP internazionali: '+FINALS.map(m=>m.name).join(', ')+' (7 giorni)');
   return out;
 }
 function newUnlocks(before){
@@ -122,7 +122,14 @@ const trackBtns=MAPS.map((m,k)=>{
     box.appendChild(b);});}
 const press=(list,on)=>list.forEach(o=>o.setAttribute('aria-pressed',o===on?'true':'false'));
 let loadTimer=0;
-const CHAMPS=['classic','fia','endu','sydney','lic'];   // scelte senza pista (la licenza la estrae a sorte)
+const CHAMPS=['classic','fia','endu','lic'];   // scelte senza pista (la licenza la estrae a sorte)
+// GP internazionali: uno per ogni pista finale (sel = 'intl:'+id). Si aprono tutti insieme vincendo l’Endurance
+const intlSel=v=>typeof v==='string'&&v.startsWith('intl:'), intlMap=v=>FINALS.find(m=>'intl:'+m.id===v)||SYDNEY;
+const intlBtns=FINALS.map(m=>{
+  const b=document.createElement('button'); b.className='opt'; b.type='button'; b.dataset.laps='intl:'+m.id; b.setAttribute('aria-pressed','false');
+  b.innerHTML='<b><span class="lf">GP </span>'+m.name+'</b><small class="lk"></small><i class="ic ic-lock"></i>';
+  $('licBtn').before(b); return b;
+});
 document.addEventListener('click',e=>{
   const lr=e.target.closest('[data-licr]'); if(lr){ if(!lr.disabled) licReward(lr.dataset.licr); return; }
   const b=e.target.closest('.opt'); if(!b||b.disabled) return;
@@ -130,7 +137,7 @@ document.addEventListener('click',e=>{
     trackSel=+b.dataset.track; SAVE.track=trackSel; store(); press(trackBtns,b);
     clearTimeout(loadTimer); loadTimer=setTimeout(()=>{if(state==='intro'&&MAPS[trackSel].id!==MAP.id) loadTrack(MAPS[trackSel]);},30);
   } else if(b.dataset.laps){
-    const v=b.dataset.laps; sel=CHAMPS.includes(v)||v==='time'?v:+v;
+    const v=b.dataset.laps; sel=CHAMPS.includes(v)||v==='time'||intlSel(v)?v:+v;
     press(document.querySelectorAll('[data-laps]'),b);
   } else {
     if(b.dataset.tyre) tyreSel=b.dataset.tyre;
@@ -140,7 +147,7 @@ document.addEventListener('click',e=>{
   }
   updateMenu();
 });
-const raceSel=()=>!CHAMPS.includes(sel);
+const raceSel=()=>!CHAMPS.includes(sel)&&!intlSel(sel);
 const lockMsg={
   '9':'Vinci la Sprint (3 giri) su questa pista in questa difficoltà',
   time:'Vinci la Gara lunga (9 giri) su questa pista in questa difficoltà'};
@@ -164,10 +171,11 @@ function updateMenu(){
   $('enduBtn').disabled=!enduOpen();
   $('enduLock').textContent=enduOpen()?'Su ogni pista: qualifiche, gara di 15 giri e gara di 24 minuti · 2 auto per squadra · Gold'
     :'Vinci il Classic e corri il Gran Premio fino in fondo 3 volte (o vincilo) · Classic '+(SAVE.classicWon?'✓':'✗')+' · Gran Premio '+(SAVE.gpWon?'vinto':Math.min(SAVE.gpDone|0,3)+'/3');
-  const so=sydOpen(); $('sydBtn').disabled=!so;
+  const so=sydOpen();
   {const u=new Date(SAVE.sydUntil||0), two=n=>String(n).padStart(2,'0');
-  $('sydLock').textContent=so?'Aperto fino al '+two(u.getDate())+'/'+two(u.getMonth()+1)+' ore '+two(u.getHours())+':'+two(u.getMinutes())+' · tentativi illimitati · sprint 15 giri, gara 40 giri · chi vince entra nella hall of fame'
-    :'Vinci il campionato Endurance: Sydney resta aperta '+SYD_DAYS+' giorni (ogni nuova vittoria li fa ripartire)';}
+  for(const b of intlBtns){ b.disabled=!so;
+    b.querySelector('.lk').textContent=so?'Aperto fino al '+two(u.getDate())+'/'+two(u.getMonth()+1)+' ore '+two(u.getHours())+':'+two(u.getMinutes())+' · tentativi illimitati · sprint 15 giri, gara 40 giri · chi vince entra nella hall of fame'
+      :'Vinci il campionato Endurance: i GP internazionali restano aperti '+SYD_DAYS+' giorni (ogni nuova vittoria li fa ripartire)'; }}
   const lo=licOpen(), ls=SAVE.lic; $('licBtn').disabled=!lo;
   $('licLock').textContent=ls.reward?'Licenza superata: scegli il premio qui sopra'
     :ls.lock>0?'Non superata: riprova tra '+hm(ls.lock)+' di gioco (in pista, pause e menu esclusi)'
@@ -175,22 +183,28 @@ function updateMenu(){
     :'Corri '+LIC_RUNS+' gare qualsiasi · '+Math.min(ls.runs|0,LIC_RUNS)+'/'+LIC_RUNS;
   $('licBanner').hidden=!ls.reward;   // premio non ancora scelto (es. pagina chiusa sulla schermata finale)
   if(ls.reward){ $('lbText').textContent='Hai superato la licenza in '+DIFFS[ls.reward].name+': scegli il premio.'; $('lbChoices').innerHTML=licChoicesHTML(); }
-  for(const [k,ok] of [['classic',classicOpen()],['fia',gpOpen()],['endu',enduOpen()],['sydney',so],['lic',lo]]) if(!ok&&sel===k) sel=3;
+  for(const [k,ok] of [['classic',classicOpen()],['fia',gpOpen()],['endu',enduOpen()],['lic',lo]]) if(!ok&&sel===k) sel=3;
+  if(intlSel(sel)&&!so) sel=3;
   press(document.querySelectorAll('[data-laps]'),document.querySelector('[data-laps="'+sel+'"]'));
-  const lic=sel==='lic', champ=!raceSel()&&!lic, syd=sel==='sydney';
+  const lic=sel==='lic', champ=!raceSel()&&!lic, syd=intlSel(sel);
   $('trackBlock').hidden=champ||lic; $('tyreBlock').hidden=champ&&sel!=='classic';
-  $('startBtn').textContent=sel==='classic'?'Inizia il Classic':sel==='fia'?'Inizia il Gran Premio':sel==='endu'?'Inizia l’Endurance':syd?'Corri a Sydney':lic?'Corri per la licenza':'Parti';
+  $('startBtn').textContent=sel==='classic'?'Inizia il Classic':sel==='fia'?'Inizia il Gran Premio':sel==='endu'?'Inizia l’Endurance':syd?'Corri a '+intlMap(sel).name:lic?'Corri per la licenza':'Parti';
   // difficoltà: nei campionati sempre Gold; nelle gare solo quelle sbloccate su questa pista
   const mk=String(sel);
   if(raceSel()&&!avail(tid,mk,diffSel)){ const ok=DLIST.filter(d=>avail(tid,mk,d)); diffSel=ok[ok.length-1]||'bronze'; }
   document.querySelectorAll('[data-diff]').forEach(b=>{b.disabled=champ?b.dataset.diff!=='gold':lic?false:!avail(tid,mk,b.dataset.diff);});
   press(document.querySelectorAll('[data-diff]'),document.querySelector('[data-diff="'+(champ?'gold':diffSel)+'"]'));
-  $('diffNote').textContent=champ?'I campionati e Sydney si corrono sempre in Gold.'
+  $('diffNote').textContent=champ?'I campionati e i GP internazionali si corrono sempre in Gold.'
     :lic?'La licenza si corre nella difficoltà che scegli, anche Gold: se vinci, il premio “tutte le piste” vale in questa difficoltà.'
     :'Silver si apre vincendo in Bronze su questa pista, Gold vincendo in Silver. Con '+WIN_ALL+' vittorie in Bronze su piste diverse (in questa gara: '+Math.min(tracksWon(mk,'bronze'),WIN_ALL)+'/'+WIN_ALL+') Silver e Gold si aprono su tutte le piste.';
+  // Salina: in partenza solo morbide (nei campionati la regola vale lo stesso, sulla sola Salina)
+  {const so=raceSel()&&!!MAPS[trackSel].softOnly, hb=document.querySelector('#tyreBlock [data-tyre="hard"]');
+   hb.disabled=so; if(so&&tyreSel==='hard'){ tyreSel='soft'; }
+   press(document.querySelectorAll('#tyreBlock [data-tyre]'),document.querySelector('#tyreBlock [data-tyre="'+tyreSel+'"]'));}
   const rk=String(sel==='classic'?9:sel==='fia'||sel==='endu'?'gp':sel);
   const L1={bronze:'B',silver:'S',gold:'G'};
   trackBtns.forEach((b,k)=>{const m=MAPS[k], r=SAVE.records[m.id+':'+rk];
+    {const hw=hourWeather(m); if(hw) b.querySelector('small').textContent=m.desc+' · quest’ora: '+hw.name;}
     b.querySelector('.rec').textContent=r&&r.lap?'Record '+fmt(r.lap):'Nessun record';
     b.querySelector('.prog').innerHTML=RACES.map(x=>{const w=DLIST.filter(d=>won(m.id,x,d)).map(d=>L1[d]).join('');
       return (x==='time'?'24′':x+'g')+' <i>'+(w||'–')+'</i>';}).join(' · ');
@@ -211,13 +225,15 @@ const allTracks=()=>MAPS.map(m=>m.id);
 function newChamp(kind,fmt,per){
   return {kind,fmt,pts:'moderno',round:0,tracks:allTracks(),roster:buildRoster(per,colorSel,'gold'),diff:'gold',points:{},wins:{},best:{},last:null};
 }
-function startSydney(debug){
+// GP internazionale (Sydney, Buenos Aires, Londra…): stesso formato per tutti
+function startIntl(map,debug){
   GP=null; CH=null; SESSION=null; $('hof').hidden=true;
-  startWeekend({map:SYDNEY,sprint:15,final:40,sydney:true,debug});
+  startWeekend({map,sprint:15,final:40,sydney:true,debug});
 }
+const startSydney=debug=>startIntl(SYDNEY,debug);
 function menuStart(){
   GP=null; SESSION=null;
-  if(sel==='sydney'){ if(sydOpen()) startSydney(false); return; }
+  if(intlSel(sel)){ if(sydOpen()) startIntl(intlMap(sel),false); return; }
   if(sel==='fia'){ if(!gpOpen()) return; CH=newChamp('fia','gp',2); SAVE.fia=CH; store(); startWeekend(); return; }
   if(sel==='endu'){ if(!enduOpen()) return; CH=newChamp('endu','endu',2); SAVE.endu=CH; store(); startWeekend(); return; }
   if(sel==='lic'){ startLicense(); return; }
@@ -231,7 +247,7 @@ $('startBtn').addEventListener('click',menuStart);
 function showHof(){
   const list=SAVE.hof||[];
   $('hofList').innerHTML=list.length?list.map((e,i)=>'<li><i style="background:'+COLORS[e.team].body+'"></i>'+(i+1)+'. '+e.name.replace(/[<>&]/g,'')+
-    '<span>'+COLORS[e.team].name+(e.diff?' · '+DIFFS[diffKey(e.diff)].name:'')+' · '+e.date.split('-').reverse().join('/')+(e.time?' · '+fmt(e.time):'')+'</span></li>').join('')
+    '<span>'+(e.gp?e.gp+' · ':'')+COLORS[e.team].name+(e.diff?' · '+DIFFS[diffKey(e.diff)].name:'')+' · '+e.date.split('-').reverse().join('/')+(e.time?' · '+fmt(e.time):'')+'</span></li>').join('')
     :'<li>Nessun vincitore, per ora.</li>';
   $('intro').hidden=true; $('hof').hidden=false; $('hofBack').focus();
 }
@@ -239,7 +255,7 @@ $('hofBtn').addEventListener('click',showHof);
 $('hofBack').addEventListener('click',()=>{$('hof').hidden=true; $('intro').hidden=false;});
 $('hofSave').addEventListener('click',()=>{
   const name=$('hofName').value.trim().slice(0,18)||'Anonimo';
-  (SAVE.hof=SAVE.hof||[]).push({name,team:player.team,diff:'gold',date:new Date().toISOString().slice(0,10),time:+player.finishTime.toFixed(2)});
+  (SAVE.hof=SAVE.hof||[]).push({name,gp:MAP.name,team:player.team,diff:'gold',date:new Date().toISOString().slice(0,10),time:+player.finishTime.toFixed(2)});
   store(); $('hofEntry').hidden=true; $('finText').textContent+=' '+name+' entra nella hall of fame!';
 });
 $('cbGo').addEventListener('click',()=>{GP=null; CH=SAVE.champ; if(CH) startRace();});
@@ -263,7 +279,7 @@ function pauseGame(){
   for(const k in input) input[k]=false;
   document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('on'));
   $('pauseText').textContent=GP
-    ?(GP.sydney?'GP di Sydney':GP.endu?'Endurance':'Gran Premio')+' a '+MAP.name+' · '+phaseLabel()+(CH?'. Se torni al menu il campionato resta salvato e '+(GP.endu?'la tappa ripartirà dalle qualifiche.':'il weekend ripartirà dalle prove libere.'):'. Se torni al menu il weekend finisce.')
+    ?(GP.sydney?'GP di '+MAP.name:GP.endu?'Endurance':'Gran Premio')+' a '+MAP.name+' · '+phaseLabel()+(CH?'. Se torni al menu il campionato resta salvato e '+(GP.endu?'la tappa ripartirà dalle qualifiche.':'il weekend ripartirà dalle prove libere.'):'. Se torni al menu il weekend finisce.')
     :CH
     ?'Classic, gara '+(raceRound+1)+' di '+chLen(CH)+' a '+MAP.name+'. Se torni al menu il campionato resta salvato e questa gara ripartirà dall’inizio.'
     :MAP.name+' · '+modeName(MODE_KEY)+(player&&!player.out?' · giro '+lapLabel(player)+', '+(standings().indexOf(player)+1)+'° posto':'');

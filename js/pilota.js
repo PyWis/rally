@@ -71,11 +71,12 @@ function aiControl(c,dt){
   const diff=wrapA(Math.atan2(tp.y-c.y,tp.x-c.x)-c.a);
   ctrl.steer=clamp(diff*2.6,-1,1);
 
-  const rainF=MAP.ice?0.3:c.tyre==='wet'?1-0.7*heavyLevel:1-0.7*rainLevel, dec=(c.dec||650)+(c.dive>0?140:0);
+  const rainF=MAP.ice?0.3:c.tyre==='wet'?1-0.7*heavyLevel:1-0.7*rainLevel, dec=((c.dec||650)+(c.dive>0?140:0))*GRAV();   // gravità ridotta: frenate più lunghe
+  const gk=Math.sqrt(GRAV());   // gravità ridotta: in curva si va piano (velocità ∝ √aderenza), in rettilineo no
   let target=(c.finished?c.vtop*0.7:c.vtop)*(c.tow?1.06:1);
   let dist=-near.t*SEG[near.i];
   for(let k=0;k<80;k++){
-    const j=(near.i+k)%N, v=VS[j]*c.corner;
+    const j=(near.i+k)%N, v=(gk<1?Math.min(VS[j],VSR[j]*gk):VS[j])*c.corner;
     const allowed=Math.sqrt(v*v*rainF+2*dec*Math.max(0,dist));
     if(allowed<target) target=allowed;
     dist+=SEG[j]; if(dist>1100) break;
@@ -126,6 +127,9 @@ function physics(c,ctrl,dt){
   const near=nearestTrack(c.x,c.y,c.lastIdx); c.near=near;
   c.skid=false;
   if(c.pit){updatePit(c,dt); lapCheck(c,near,drive,0,dt); return;}
+  // salto (Monte Jump): in volo niente sterzo, niente gas e niente freni; all’atterraggio danni fissi
+  if(c.air>0){ airborne(c,dt); lapCheck(c,near,drive,Math.hypot(c.vx,c.vy),dt); return; }
+  if(JUMP!=null&&drive&&!c.out&&!(c.sink>0)&&takeOff(c,near)){ lapCheck(c,near,drive,Math.hypot(c.vx,c.vy),dt); return; }
   const tp=T[near.i]; c.off=(c.x-tp.x)*tp.nx+(c.y-tp.y)*tp.ny;
   const surf=surfaceAt(c.x,c.y,near.d,near.i); c.surf=surf;
   if(near.d>WD[near.i]+20&&onPitLane(c.x,c.y)) c.lapBad=true;   // passare dalla corsia box annulla il giro
@@ -142,6 +146,7 @@ function physics(c,ctrl,dt){
     if(c.sink<=0) respawn(c,near.i);
     return;
   }
+  if(surf===4&&MAP.lava&&drive){ lavaOut(c); return; }   // Vulcano: nella lava ci si ritira
   if(surf===4){
     c.sink=0.9; puff(c.x,c.y,'#e6f2ff',26,180,0.7,8);
     if(c===player){cam.shake=6; showMsg('Splash!',1); sfxHit(8);}
@@ -164,13 +169,13 @@ function physics(c,ctrl,dt){
   c.steer+=(steerT-c.steer)*Math.min(1,dt*10);
 
   if(thr>0) vf+=640*SF.acc*power*(1-0.08*wetPen)*thr*dt;
-  if(brk){ if(vf>20) vf-=950*(1-0.45*wetPen)*dt; else vf-=320*dt; }
+  if(brk){ if(vf>20) vf-=950*(1-0.45*wetPen)*GRAV()*dt; else vf-=320*dt; }
   if(vf<-170) vf=-170;
   const cap=scCap(c); if(vf>cap) vf-=Math.min(vf-cap,900*dt);
   vf-=(0.45*SF.drag*vf+0.0011*(c.tow?0.85:1)*vf*Math.abs(vf))*dt;
   if(!thr&&!brk) vf-=Math.sign(vf)*Math.min(Math.abs(vf),60*SF.drag*dt);
 
-  let grip=SF.grip*(1-(1-WET[surf])*wetPen)*(1-0.22*prob);
+  let grip=SF.grip*(1-(1-WET[surf])*wetPen)*(1-0.22*prob)*GRAV();
   if(hb){grip=1.4; vf-=Math.sign(vf)*Math.min(Math.abs(vf),200*dt);}
   vl*=Math.exp(-grip*dt);
 
@@ -235,6 +240,27 @@ function physics(c,ctrl,dt){
   lapCheck(c,nn,drive,speed,dt);
   pitEntryCheck(c,nn);
 }
+// salto: si decolla passando sul trampolino (punto JUMP del tracciato) abbastanza veloci;
+// il volo dura di più quanto più si va forte
+function takeOff(c,near){
+  const rel=i=>{let d=i-JUMP; if(d>N/2) d-=N; if(d<-N/2) d+=N; return d;};
+  const a=rel(c.lastIdx), b=rel(near.i);
+  if(!(a<0&&b>=0&&b-a<40)) return false;
+  const sp=Math.hypot(c.vx,c.vy); if(sp<150) return false;   // piano si passa sopra la rampa senza staccarsi
+  c.airMax=c.air=0.35+0.55*Math.min(1,sp/VMAX); c.steer=0; c.prevRear=null;
+  puff(c.x,c.y,'#cbb894',8,120,0.5,6);
+  if(c===player){ showMsg('Salto!',0.8,true); sfxBeep(660,0.1); }
+  return true;
+}
+function airborne(c,dt){
+  c.air-=dt; c.x+=c.vx*dt; c.y+=c.vy*dt;
+  const k=Math.exp(-0.15*dt); c.vx*=k; c.vy*=k;
+  if(c.air>0) return;
+  c.air=0; c.prevRear=null;
+  puff(c.x,c.y,'#cbb894',22,200,0.7,9);
+  if(c===player) cam.shake=Math.max(cam.shake,9);
+  damage(c,JUMP_DMG,c.x,c.y,'Atterraggio: danni +'+JUMP_DMG+'%');
+}
 // teleporter: chi supera il portale d’entrata ricompare al portale d’uscita, con la stessa velocità e la stessa posizione sulla carreggiata
 function teleport(c){
   const A=T[TELE.iA], B=T[TELE.iB], ax=c.x-A.x, ay=c.y-A.y, along=ax*A.tx+ay*A.ty, lat=ax*A.nx+ay*A.ny;
@@ -252,9 +278,9 @@ function teleport(c){
 
 function collideCars(){
   for(let a=0;a<cars.length;a++){
-    const A=cars[a]; if(A.gone||A.sink>0||A.blink>0||A.pit) continue;
+    const A=cars[a]; if(A.gone||A.sink>0||A.blink>0||A.pit||A.air>0) continue;
     for(let b=a+1;b<cars.length;b++){
-      const B=cars[b]; if(B.gone||B.sink>0||B.blink>0||B.pit) continue;
+      const B=cars[b]; if(B.gone||B.sink>0||B.blink>0||B.pit||B.air>0) continue;
       if((B.x-A.x)**2+(B.y-A.y)**2>3600) continue;
       const ca=Math.cos(A.a),sa=Math.sin(A.a),cb=Math.cos(B.a),sb=Math.sin(B.a);
       for(const pa of [9,-9]) for(const pb of [9,-9]){
