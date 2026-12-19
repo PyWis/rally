@@ -105,10 +105,10 @@ function pitEntryCheck(c,near){
 }
 // ================= limiti della pista e penalità =================
 // Ruote: 4 punti dell’auto (avanti/dietro ±12, ai lati ±8). Un’auto è fuori quando tutte e 4 le ruote
-// sono oltre il bordo della pista: di più di 10 px avviso, di più di 25 px bandiera bianca e nera.
-// Dopo un avviso gli avvisi si fermano per 2 secondi; se la stessa uscita arriva a 25 px l’avviso diventa la penalità.
+// sono oltre il bordo della pista: di più di 20 px avviso, di più di 50 px bandiera bianca e nera.
+// Dopo un avviso gli avvisi si fermano per 2 secondi; se la stessa uscita arriva a 50 px l’avviso diventa la penalità.
 // 5 avvisi = stop and go. Dopo 2 stop and go (per qualunque motivo) il successivo è la bandiera nera.
-const TL_WARN=10, TL_PEN=25, TL_CD=2, TL_MAX_WARN=5, SG_MAX=2;
+const TL_WARN=20, TL_PEN=50, TL_CD=2, TL_MAX_WARN=5, SG_MAX=2;
 // corsia box allargata: comprende la striscia tra la pista e la corsia, dove si entra e si esce dai box
 function nearPit(x,y){
   if(x<PB[0]-140||x>PB[2]+140||y<PB[1]-140||y>PB[3]+140) return false;
@@ -130,7 +130,7 @@ function trackLimits(c,near,dt){
   c.tlCd=Math.max(0,(c.tlCd||0)-dt);
   if(state!=='race'||c.pit||c.out||c.gone||c.sink>0||c.blink>0||c.finished) return;
   const off=wheelsOff(c,near);
-  if(off<=TL_WARN){ c.tlLevel=0; return; }   // almeno una ruota in pista: l’uscita è finita
+  if(off<=TL_WARN){ c.tlLevel=0; return; }   // almeno una ruota entro 20 px dal bordo: l’uscita è finita
   const lv=c.tlLevel|0;
   if(SESSION){   // prove e qualifiche: niente penalità, il giro non vale
     if(lv<1){ c.tlLevel=1; if(!c.lapBad&&c===player) showMsg('Limiti della pista: giro non valido',1.8,true); c.lapBad=true; }
