@@ -54,6 +54,7 @@ RallyPiste.add({
   night:true,                        // gara di notte: fari delle auto e lampioni lungo la pista
   lampColor:"#ffd27a", nightShade:"rgba(5,7,26,.84)",   // colore dei lampioni e del buio
   lights:[{x,y,r,c}],                // luci in più nella notte (insegne, lanterne…)
+  rain:{normal:false,perLap:{p2:0.5,p3:0.2,double:0.33,doubleLaps:1}},   // pioggia estratta giro per giro (vedi js/gara.js)
   rain:{hourly:[{name:"sereno",none:true},{name:"pioggia",normal:false,countMin:2,countMax:3,lapsMin:3,lapsMax:6},…]},
                                      // meteo che cambia ogni ora (ora reale): ogni ora sceglie un profilo
 
