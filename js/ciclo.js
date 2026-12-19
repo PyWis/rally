@@ -24,7 +24,7 @@ function updateHud(dt){
   }
   const st=standings();
   if(GP) setText(hud.trk,(CH?'GP '+(CH.round+1)+'/'+chLen(CH)+' · ':'')+MAP.name+' · '+phaseLabel());
-  else setText(hud.trk,CH?MAP.name+' · gara '+(raceRound+1)+'/'+chLen(CH):MAP.name+' · '+modeName(MODE_KEY==='time'?'time':MODE_KEY));
+  else setText(hud.trk,CH?MAP.name+' · gara '+(raceRound+1)+'/'+chLen(CH):MAP.name+' · '+(LIC?'Licenza · ':'')+modeName(MODE_KEY==='time'?'time':MODE_KEY));
   hud.pos.textContent=(st.indexOf(player)+1)+'/'+cars.length;
   let remTxt='';   // il tempo rimasto ha una sua casella, così il giro non esce dal pannello
   if(TIMED){const rem=RACE_SECS-raceTime; hud.lap.textContent=lapLabel(player);
@@ -71,7 +71,7 @@ function updateHud(dt){
   const passed=[...scPassed].find(([c,t])=>raceTime-t<=SC_GRACE);
   if(state==='redflag') stx='<span class="red">Bandiera rossa'+(redReason?' · '+redReason:'')+'</span>';
   else if(player.pit) stx='Box '+Math.max(0,pitTotal(player.pit)-player.pit.t).toFixed(1)+' s';
-  else if(player.penalty&&!player.out) stx='<span class="warn"><i class="bw"></i>Bandiera bianca e nera · stop ai box</span>';
+  else if(player.penalty&&!player.out) stx='<span class="warn"><i class="bw"></i>Bandiera bianca e nera · stop and go ai box'+(player.penalty>1?' ×'+player.penalty:'')+'</span>';
   else if(heavyRain&&rainNeutral&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="sc">Safety car per doppia pioggia · rientra a montare le gomme da pioggia</span>';
   else if(heavyRain&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="red">Doppia pioggia: con gomme da asciutto non sterzi</span>';
   else if(SC&&passed&&!player.out&&!player.finished) stx='<span class="warn">'+passed[0].name+' ti ha passato · riprendi la posizione: '+Math.max(0,SC_GRACE-(raceTime-passed[1])).toFixed(1)+' s</span>';
@@ -79,6 +79,7 @@ function updateHud(dt){
   else if(player.flag&&!player.out) stx='<span class="warn"><i class="flag"></i>Rientra ai box</span>';
   else if(SESSION&&state==='race'&&!player.finished) stx=sessionStatus(st);
   else if(state==='race'&&!player.finished&&(stintStatus(player)||player.emap>0)) stx=[stintStatus(player),player.emap>0?'Mappa aggressiva · '+(player.emap>1?player.emap+' giri':'1 giro'):''].filter(Boolean).join(' · ');
+  else if(state==='race'&&!player.finished&&!SESSION&&((player.tlWarn|0)>0||(player.sg|0)>0)) stx='<span class="warn">Limiti della pista · avvisi '+(player.tlWarn|0)+'/'+TL_MAX_WARN+(player.sg?' · stop and go '+player.sg+'/'+SG_MAX:'')+'</span>';
   else if(state==='race'&&!player.finished&&(player.boost>0||player.tow)) stx=[player.boost>0?'Boost +'+player.boost+'%':'',player.tow?'Scia':''].filter(Boolean).join(' · ');
   if(hud.status._v!==stx){hud.status.innerHTML=stx; hud.status._v=stx;}
   boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=gapsHTML(); if(endShown&&finLive) $('finList').innerHTML=standingsHTML(true);}
@@ -96,7 +97,7 @@ function gapsHTML(){
   if(SESSION) return sessionBoardHTML();
   const st=standings(), pi=st.indexOf(player);
   const last=c=>c.lapTimes.length?fmt(c.lapTimes[c.lapTimes.length-1]):'–';
-  const stat=c=>c.out?'rit.':c.pit?'box':null;
+  const stat=c=>c.out?(c.dsq?'sq.':'rit.'):c.pit?'box':null;
   const fmtG=(g,sign)=>g==null?'–':sign+g;
   const row=(i,val,me)=>{const c=st[i];return '<li class="'+(me?'me':'')+'"><i style="background:'+c.col.body+'"></i>'+(i+1)+'. '+nameOf(c)+'<span>'+val+'</span></li>';};
   let h='<li class="hd">Posizioni</li>';
@@ -118,18 +119,24 @@ function showFinish(){
   SAVE.played[MAP.id]=true; store();
   // vittoria in una gara singola: conta per gli sblocchi (pista, gara, difficoltà)
   let unl=[];
-  if(!CH&&!player.out&&player.finishPos===1){ const before=unlockSet(); recordWin(MAP.id,MODE_KEY,diffSel); unl=newUnlocks(before); }
-  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[diffSel].name;
-  $('finTitle').textContent=player.out?(player.engine?'Motore rotto':'Auto distrutta'):(player.finishPos===1?'Vittoria!':'Traguardo!');
+  const iWon=!player.out&&player.finishPos===1;
+  if(!CH&&iWon){ const before=unlockSet(); recordWin(MAP.id,MODE_KEY,diffSel); unl=newUnlocks(before); }
+  licRun();
+  if(LIC&&!LIC.done) licResult(iWon);
+  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:(LIC?'Gara licenza · ':'')+MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[diffSel].name;
+  $('finTitle').textContent=player.out?(player.dsq?'Bandiera nera':player.engine?'Motore rotto':'Auto distrutta'):(player.finishPos===1?'Vittoria!':'Traguardo!');
   $('finText').innerHTML=(player.out
-    ?'Ritirata al giro '+lapLabel(player)+(TIMED?'.':' di '+LAPS+'.')
+    ?(player.dsq?'Squalificato al giro ':'Ritirata al giro ')+lapLabel(player)+(TIMED?'.':' di '+LAPS+'.')
     :player.finishPos+'° posto in '+fmt(player.finishTime)+' · giro migliore '+fmt(player.best)+' · soste ai box '+player.stops)
     +(raceNewRecord?' · nuovo record del giro!':'')
     +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando assegni i punti.':'')
-    +(unl.length?' Sbloccato: '+unl.join(', ')+'.':'');
+    +(unl.length?' Sbloccato: '+unl.join(', ')+'.':'')
+    +(LIC?(iWon?'. Licenza superata!':'. Licenza non superata: potrai riprovare dopo '+hm(LIC_LOCK)+' di gioco.'):'');
   $('finList').innerHTML=standingsHTML(true);
   $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
-  $('againBtn').hidden=!!CH; $('menuBtn').hidden=!!CH;
+  const pick=!!(LIC&&SAVE.lic.reward);   // licenza vinta: prima si sceglie il premio
+  $('licBox').hidden=!pick; if(pick) $('licChoices').innerHTML=licChoicesHTML();
+  $('againBtn').hidden=!!CH||!!LIC; $('menuBtn').hidden=!!CH||pick;
   $('champNext').hidden=!CH; $('champGo').hidden=true; $('champMenu').hidden=true;
   $('finish').hidden=false;
 }
@@ -183,7 +190,7 @@ function update(dt){
       for(const c of scAhead) if(!ahead.has(c)&&live(c)){
         const t=scPassed.get(c); scPassed.delete(c);
         if(t!=null&&raceTime-t<=SC_GRACE){ showMsg('Posizione su '+c.name+' recuperata: nessuna penalità',1.8,true); continue; }
-        player.penalty=true; showMsg('Bandiera bianca e nera: sorpasso con la safety car',2.6,true); break;
+        stopGo(player,'sorpasso con la safety car'); break;
       }
     }
     for(const [c,t] of scPassed) if(raceTime-t>SC_GRACE||!ahead.has(c)) scPassed.delete(c);
@@ -346,6 +353,7 @@ updateMenu();
 let last=performance.now();
 function frame(t){
   const dt=Math.min(0.033,Math.max(0,(t-last)/1000)); last=t;
+  licTick(dt);   // blocco della licenza: conta il tempo vero passato a guidare
   // nel campionato, a gara finita per te, il resto del gruppo corre a velocità 4×
   // nelle sessioni a tempo senza di te (eliminato, ritirato o già rientrato) il tempo scorre 20×
   const ff=(state==='race'&&SESSION&&(!player||player.out||player.finished))?20

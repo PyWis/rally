@@ -219,6 +219,11 @@ body:has(#intro:not([hidden])) #touch,body:has(#hof:not([hidden])) #touch{visibi
 .modes .opt:nth-child(n+4){grid-column:span 3}
 .special{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
 .special .opt{padding-right:24px}
+.special #licBtn{grid-column:1/-1}
+.banner.lic{display:block}
+.banner.lic p{margin:0 0 10px}
+#licBox .opts,#lbChoices .opts{margin:0 0 14px}
+#lbChoices .opts{margin:0}
 #champOpts .opts{margin:0 0 12px}
 .cta{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;background:var(--night);border-top:2px solid var(--edge)}
 .cta .sum{font-size:15px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

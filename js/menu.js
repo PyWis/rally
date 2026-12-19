@@ -16,18 +16,76 @@ function diffOpen(t,m,d){
 }
 // gare: la 9 giri dopo aver vinto la sprint, la 24 minuti dopo aver vinto la 9 giri (stessa pista, stessa difficoltà)
 const modeOpen=(t,m,d)=>m==='3'||won(t,m==='9'?'3':'9',d);
-const avail=(t,m,d)=>diffOpen(t,m,d)&&modeOpen(t,m,d);
+const avail=(t,m,d)=>!!SAVE.licAll[d]||(diffOpen(t,m,d)&&modeOpen(t,m,d));   // licenza: tutte le piste in quella difficoltà
 function recordWin(t,m,d){
   const W=SAVE.wins||(SAVE.wins={}), a=W[t]||(W[t]={}), b=a[m]||(a[m]={});
   b[d]=(b[d]|0)+1; store();
 }
 // campionati (sempre in Gold)
 const goldTime=()=>tracksWon('time','gold');
-const classicOpen=()=>goldTime()>=WIN_ALL;
-const gpOpen=()=>!!SAVE.classicWon||goldTime()>=MAPS.length;
-const enduOpen=()=>!!SAVE.classicWon&&gpOpen()&&((SAVE.gpDone|0)>=3||!!SAVE.gpWon);
+const classicOpen=()=>!!SAVE.licChamp.classic||goldTime()>=WIN_ALL;
+const gpOpen=()=>!!SAVE.licChamp.fia||!!SAVE.classicWon||goldTime()>=MAPS.length;
+const enduOpen=()=>!!SAVE.licChamp.endu||(!!SAVE.classicWon&&gpOpen()&&((SAVE.gpDone|0)>=3||!!SAVE.gpWon));
 const SYD_DAYS=7, DAY=86400000;
 const sydOpen=()=>!!SYDNEY&&(SAVE.sydUntil||0)>Date.now();
+// ---- gara licenza ----
+// Si apre dopo LIC_RUNS gare qualsiasi (contate dall’ultimo tentativo). È una gara di 24 minuti su una pista estratta a sorte,
+// in una difficoltà a scelta (anche Gold). Chi vince sceglie il premio: un campionato, oppure tutte le piste (sprint, gara lunga
+// e 24 minuti) nella difficoltà della licenza. Chi non vince, o abbandona, aspetta LIC_LOCK secondi di gioco effettivo
+// (tempo passato a guidare: gare, prove e qualifiche, non menu né pausa).
+const LIC_RUNS=3, LIC_LOCK=3*3600;
+const licOpen=()=>!SAVE.lic.reward&&(SAVE.lic.runs|0)>=LIC_RUNS&&SAVE.lic.lock<=0;
+if(SAVE.lic.active){ SAVE.lic.active=false; SAVE.lic.lock=LIC_LOCK; store(); }   // pagina chiusa durante la gara licenza: tentativo perso
+function licRun(){ if(LIC) return; SAVE.lic.runs=Math.min(99,(SAVE.lic.runs|0)+1); store(); }   // una gara in più (le sessioni non contano)
+let licSaveT=0;
+function licTick(dt){   // conto alla rovescia del blocco: solo mentre si guida
+  if(SAVE.lic.lock<=0||!(state==='race'||state==='countdown'||state==='redflag')) return;
+  SAVE.lic.lock=Math.max(0,SAVE.lic.lock-dt);
+  licSaveT+=dt; if(licSaveT>=5||SAVE.lic.lock<=0){ licSaveT=0; store(); }
+}
+const hm=s=>{const m=Math.ceil(s/60), h=Math.floor(m/60); return (h?h+' h ':'')+(m%60)+' min';};
+function startLicense(){
+  if(!licOpen()) return;
+  LIC={map:MAPS[(Math.random()*MAPS.length)|0], diff:diffSel, done:false};
+  SAVE.lic.active=true; SAVE.lic.runs=0; store();
+  startRace();
+  showMsg('Gara licenza · '+LIC.map.name,2.4,true);
+}
+function licResult(win){
+  LIC.done=true; SAVE.lic.active=false;
+  if(win) SAVE.lic.reward=LIC.diff; else SAVE.lic.lock=LIC_LOCK;
+  store();
+}
+// premi ancora da sbloccare: tutte le piste nella difficoltà della licenza e i campionati chiusi
+function licChoices(d){
+  const all=MAPS.every(m=>RACES.every(r=>avail(m.id,r,d)));
+  return [
+    {k:'all',name:'Tutte le piste in '+DIFFS[d].name,tag:'Sprint, gara lunga e 24 minuti su ogni pista',ok:!all},
+    {k:'classic',name:'Campionato Classic',tag:'9 giri su tutte le piste · Gold',ok:!classicOpen()},
+    {k:'fia',name:'Campionato Gran Premio',tag:'Un weekend su ogni pista · Gold',ok:!gpOpen()},
+    {k:'endu',name:'Campionato Endurance',tag:'Qualifiche, 15 giri e 24 minuti · Gold',ok:!enduOpen()}];
+}
+function licChoicesHTML(){
+  const d=SAVE.lic.reward; if(!d) return '';
+  const list=licChoices(d);
+  if(!list.some(o=>o.ok)) return '<p>Hai già sbloccato tutto quello che la licenza può darti.</p><div class="btns"><button class="go sm" data-licr="none">Va bene</button></div>';
+  return '<div class="opts two">'+list.map(o=>'<button class="opt" type="button" data-licr="'+o.k+'"'+(o.ok?'':' disabled')+'><b>'+o.name+'</b><em class="tag">'+(o.ok?o.tag:'Già sbloccato')+'</em></button>').join('')+'</div>';
+}
+function licReward(k){
+  const d=SAVE.lic.reward; if(!d) return;
+  const before=unlockSet();
+  if(k==='all') SAVE.licAll[d]=true;
+  else if(k==='classic'||k==='fia'||k==='endu') SAVE.licChamp[k]=true;
+  else if(k!=='none') return;
+  SAVE.lic.reward=null; store();
+  const unl=newUnlocks(before);
+  for(const id of ['licBox','licBanner']) $(id).hidden=true;
+  if(!$('finish').hidden){
+    if(unl.length) $('finText').textContent+=' Sbloccato: '+unl.join(', ')+'.';
+    $('menuBtn').hidden=false; $('menuBtn').focus();
+  }
+  updateMenu();
+}
 // tutto ciò che è aperto in questo momento (per annunciare i nuovi sblocchi)
 function unlockSet(){
   const out=new Set();
@@ -64,8 +122,9 @@ const trackBtns=MAPS.map((m,k)=>{
     box.appendChild(b);});}
 const press=(list,on)=>list.forEach(o=>o.setAttribute('aria-pressed',o===on?'true':'false'));
 let loadTimer=0;
-const CHAMPS=['classic','fia','endu','sydney'];
+const CHAMPS=['classic','fia','endu','sydney','lic'];   // scelte senza pista (la licenza la estrae a sorte)
 document.addEventListener('click',e=>{
+  const lr=e.target.closest('[data-licr]'); if(lr){ if(!lr.disabled) licReward(lr.dataset.licr); return; }
   const b=e.target.closest('.opt'); if(!b||b.disabled) return;
   if(b.dataset.track!=null){
     trackSel=+b.dataset.track; SAVE.track=trackSel; store(); press(trackBtns,b);
@@ -109,17 +168,25 @@ function updateMenu(){
   {const u=new Date(SAVE.sydUntil||0), two=n=>String(n).padStart(2,'0');
   $('sydLock').textContent=so?'Aperto fino al '+two(u.getDate())+'/'+two(u.getMonth()+1)+' ore '+two(u.getHours())+':'+two(u.getMinutes())+' · tentativi illimitati · sprint 15 giri, gara 40 giri · chi vince entra nella hall of fame'
     :'Vinci il campionato Endurance: Sydney resta aperta '+SYD_DAYS+' giorni (ogni nuova vittoria li fa ripartire)';}
-  for(const [k,ok] of [['classic',classicOpen()],['fia',gpOpen()],['endu',enduOpen()],['sydney',so]]) if(!ok&&sel===k) sel=3;
+  const lo=licOpen(), ls=SAVE.lic; $('licBtn').disabled=!lo;
+  $('licLock').textContent=ls.reward?'Licenza superata: scegli il premio qui sopra'
+    :ls.lock>0?'Non superata: riprova tra '+hm(ls.lock)+' di gioco (in pista, pause e menu esclusi)'
+    :lo?'24 minuti su una pista a sorte, in qualunque difficoltà (anche Gold). Vinci e sblocca un campionato o tutte le piste in quella difficoltà. Se perdi o abbandoni: 3 ore di gioco prima di riprovare'
+    :'Corri '+LIC_RUNS+' gare qualsiasi · '+Math.min(ls.runs|0,LIC_RUNS)+'/'+LIC_RUNS;
+  $('licBanner').hidden=!ls.reward;   // premio non ancora scelto (es. pagina chiusa sulla schermata finale)
+  if(ls.reward){ $('lbText').textContent='Hai superato la licenza in '+DIFFS[ls.reward].name+': scegli il premio.'; $('lbChoices').innerHTML=licChoicesHTML(); }
+  for(const [k,ok] of [['classic',classicOpen()],['fia',gpOpen()],['endu',enduOpen()],['sydney',so],['lic',lo]]) if(!ok&&sel===k) sel=3;
   press(document.querySelectorAll('[data-laps]'),document.querySelector('[data-laps="'+sel+'"]'));
-  const champ=!raceSel(), syd=sel==='sydney';
-  $('trackBlock').hidden=champ; $('tyreBlock').hidden=champ&&sel!=='classic';
-  $('startBtn').textContent=sel==='classic'?'Inizia il Classic':sel==='fia'?'Inizia il Gran Premio':sel==='endu'?'Inizia l’Endurance':syd?'Corri a Sydney':'Parti';
+  const lic=sel==='lic', champ=!raceSel()&&!lic, syd=sel==='sydney';
+  $('trackBlock').hidden=champ||lic; $('tyreBlock').hidden=champ&&sel!=='classic';
+  $('startBtn').textContent=sel==='classic'?'Inizia il Classic':sel==='fia'?'Inizia il Gran Premio':sel==='endu'?'Inizia l’Endurance':syd?'Corri a Sydney':lic?'Corri per la licenza':'Parti';
   // difficoltà: nei campionati sempre Gold; nelle gare solo quelle sbloccate su questa pista
   const mk=String(sel);
   if(raceSel()&&!avail(tid,mk,diffSel)){ const ok=DLIST.filter(d=>avail(tid,mk,d)); diffSel=ok[ok.length-1]||'bronze'; }
-  document.querySelectorAll('[data-diff]').forEach(b=>{b.disabled=champ?b.dataset.diff!=='gold':!avail(tid,mk,b.dataset.diff);});
+  document.querySelectorAll('[data-diff]').forEach(b=>{b.disabled=champ?b.dataset.diff!=='gold':lic?false:!avail(tid,mk,b.dataset.diff);});
   press(document.querySelectorAll('[data-diff]'),document.querySelector('[data-diff="'+(champ?'gold':diffSel)+'"]'));
   $('diffNote').textContent=champ?'I campionati e Sydney si corrono sempre in Gold.'
+    :lic?'La licenza si corre nella difficoltà che scegli, anche Gold: se vinci, il premio “tutte le piste” vale in questa difficoltà.'
     :'Silver si apre vincendo in Bronze su questa pista, Gold vincendo in Silver. Con '+WIN_ALL+' vittorie in Bronze su piste diverse (in questa gara: '+Math.min(tracksWon(mk,'bronze'),WIN_ALL)+'/'+WIN_ALL+') Silver e Gold si aprono su tutte le piste.';
   const rk=String(sel==='classic'?9:sel==='fia'||sel==='endu'?'gp':sel);
   const L1={bronze:'B',silver:'S',gold:'G'};
@@ -153,6 +220,7 @@ function menuStart(){
   if(sel==='sydney'){ if(sydOpen()) startSydney(false); return; }
   if(sel==='fia'){ if(!gpOpen()) return; CH=newChamp('fia','gp',2); SAVE.fia=CH; store(); startWeekend(); return; }
   if(sel==='endu'){ if(!enduOpen()) return; CH=newChamp('endu','endu',2); SAVE.endu=CH; store(); startWeekend(); return; }
+  if(sel==='lic'){ startLicense(); return; }
   if(sel==='classic'){ if(!classicOpen()) return; CH=newChamp('classic',9,1); SAVE.champ=CH; store(); startRace(); return; }
   CH=null;
   if(!avail(MAPS[trackSel].id,String(sel),diffSel)) return;
@@ -199,7 +267,8 @@ function pauseGame(){
     :CH
     ?'Classic, gara '+(raceRound+1)+' di '+chLen(CH)+' a '+MAP.name+'. Se torni al menu il campionato resta salvato e questa gara ripartirà dall’inizio.'
     :MAP.name+' · '+modeName(MODE_KEY)+(player&&!player.out?' · giro '+lapLabel(player)+', '+(standings().indexOf(player)+1)+'° posto':'');
-  $('pRestart').hidden=!!CH||!!GP;
+  if(LIC) $('pauseText').textContent='Gara licenza a '+MAP.name+' · '+DIFFS[LIC.diff].name+'. Se torni al menu il tentativo è perso: '+hm(LIC_LOCK)+' di gioco prima di riprovare.';
+  $('pRestart').hidden=!!CH||!!GP||!!LIC;
   $('pSkip').hidden=!(SESSION&&SESSION.kind==='practice');
   $('pause').hidden=false; $('resumeBtn').focus();
 }

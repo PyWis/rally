@@ -16,7 +16,7 @@ function standingsHTML(full){
     let r;
     if(c.finished){const dl=win.laps-c.laps;
       r=(c===win)?fmt(c.finishTime):dl>0?'+'+dl+(dl>1?' giri':' giro'):'+'+fmt(c.finishTime-win.finishTime);}
-    else if(c.out) r='ritirata';
+    else if(c.out) r=c.dsq?'squalificata':'ritirata';
     else r=c.pit?'ai box':'in gara, giro '+lapLabel(c);
     if(full&&c.stops) r+=' · box '+c.stops;
     if(!full&&!c.out&&!c.finished) r=c.pit?'box':(c.flag?'<i class="flag"></i>':'')+(c.dmg>0?c.dmg+'% ':'');
@@ -180,7 +180,7 @@ function sessionTick(){
 const timeTxt=t=>isFinite(t)?fmt(t):'nessun tempo';
 function sessionBoardHTML(){
   const st=standings(), pi=player?st.indexOf(player):-1;
-  const row=i=>{const c=st[i]; return '<li class="'+(c===player?'me':'')+'"><i style="background:'+c.col.body+'"></i>'+(i+1)+'. '+nameOf(c)+'<span>'+(c.out?'rit.':c.pit?'box':timeTxt(c.fbest))+'</span></li>';};
+  const row=i=>{const c=st[i]; return '<li class="'+(c===player?'me':'')+'"><i style="background:'+c.col.body+'"></i>'+(i+1)+'. '+nameOf(c)+'<span>'+(c.out?(c.dsq?'sq.':'rit.'):c.pit?'box':timeTxt(c.fbest))+'</span></li>';};
   const idx=pi<0?[0,1,2,3]:[...new Set([0,pi-1,pi,pi+1])].filter(i=>i>=0&&i<st.length);
   return '<li class="hd">Tempi · '+phaseLabel()+'</li>'+idx.slice(0,4).map(row).join('');
 }
@@ -244,7 +244,7 @@ function endSession(){
     list:listRows(GP.grid.map(ros),(r,i)=>timeTxt(qOf(r.key))+' · '+(i<n3?'Q3':i<n2?'Q2':'Q1')),next:GP.endu?'Gara · '+GP.finalLaps+' giri':'Gara sprint · '+GP.sprintLaps+' giri',tyres:'r'});
 }
 function gpShow(o){
-  $('hofEntry').hidden=true;
+  $('hofEntry').hidden=true; $('licBox').hidden=true;
   $('finSub').textContent=o.sub; $('finTitle').textContent=o.title; $('finText').textContent=o.text;
   $('finList').innerHTML=o.list; $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
   for(const id of ['againBtn','champNext','champGo','champMenu']) $(id).hidden=true;
@@ -262,12 +262,12 @@ function gpShow(o){
   $('finish').hidden=false; $('finish').scrollTop=0;
 }
 function gpRaceFinish(){
-  endShown=true; finLive=true; SAVE.played[MAP.id]=true; store();
+  endShown=true; finLive=true; SAVE.played[MAP.id]=true; store(); licRun();
   const fin=GP.phase===(GP.endu?'endu':'final'), mid=GP.endu&&GP.phase==='final';
   const what=GP.phase==='sprint'?'Sprint '+GP.sprintLaps+' giri':GP.phase==='endu'?'Gara 24 minuti':'Gara '+GP.finalLaps+' giri';
   gpShow({sub:MAP.name+' · '+(GP.endu?'Endurance':GP.sydney?'GP di Sydney':'Gran Premio')+' · '+what,
-    title:player.out?'Ritirata':(player.finishPos===1?'Vittoria!':player.finishPos+'° posto'),
-    text:(player.out?'Ritirata al giro '+lapLabel(player)+'.':player.finishPos+'° posto · giro migliore '+fmt(player.best)+'.')
+    title:player.out?(player.dsq?'Squalificato':'Ritirata'):(player.finishPos===1?'Vittoria!':player.finishPos+'° posto'),
+    text:(player.out?(player.dsq?'Bandiera nera al giro ':'Ritirata al giro ')+lapLabel(player)+'.':player.finishPos+'° posto · giro migliore '+fmt(player.best)+'.')
       +(fin?'':mid?' La griglia della gara di 24 minuti è l’ordine d’arrivo di questa gara.':' La griglia della gara si decide sui giri migliori di questa sprint.')
       +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando vai avanti.':''),
     list:standingsHTML(true),next:fin?(CH?'Classifica del campionato':null):mid?'Griglia della gara di 24 minuti':'Griglia della gara',tyres:null});
@@ -301,7 +301,7 @@ function afterFinal(){
   const me=GP.grid.indexOf('tu');
   gpShow({sub:MAP.name+' · Endurance',title:me===0?'Pole per la 24 minuti!':'Griglia della gara di 24 minuti',
     text:'Ordine d’arrivo della gara di '+GP.finalLaps+' giri: parti '+(me+1)+'°. Hai 2 set di morbide nuovi. Si corre con 2 auto per squadra fino allo scadere dei 24 minuti.',
-    list:listRows(st,c=>(c.out?'ritirata':'')+(CH.last&&CH.last[c.key]?' +'+CH.last[c.key]+' pt':'')),
+    list:listRows(st,c=>(c.out?(c.dsq?'squalificata':'ritirata'):'')+(CH.last&&CH.last[c.key]?' +'+CH.last[c.key]+' pt':'')),
     next:'Gara · 24 minuti',tyres:'r'});
 }
 $('gpNext').addEventListener('click',()=>{

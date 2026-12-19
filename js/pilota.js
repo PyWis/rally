@@ -231,6 +231,7 @@ function physics(c,ctrl,dt){
   if(c===player&&surf===1&&speed>150) cam.shake=Math.max(cam.shake,1.2);
 
   const nn=TELE&&teleport(c)?c.near:near;   // passato il portale: si riparte dall’altro lato
+  trackLimits(c,nn,dt);
   lapCheck(c,nn,drive,speed,dt);
   pitEntryCheck(c,nn);
 }

@@ -37,7 +37,7 @@ function enterPit(c,rFrom){
   if(c.pit||c.out||c.finished) return;
   const sIn=PIT.sA+clamp(rFrom??130,0,garageS(c.team)-PIT.sA-40), sG=garageS(c.team), sOut=PIT.sD, move=PIT_TIME-PIT_STOP;
   const t1=move*(sG-sIn)/(sOut-sIn);
-  const pen=!!c.penalty; let red=0;
+  const pen=c.penalty>0; let red=0;
   if(c.st&&!c.st.done){
     if(c.st.k==='X'){ if(!pen) red=Math.floor((raceTime-c.st.t0)/10); c.st.done=true; }   // 1 secondo in meno ogni 10 di preavviso
     else if(c.st.k==='E'||c.st.k==='Q') c.st.done=true;                                     // max gomma e stint lungo si annullano ai box
@@ -45,7 +45,7 @@ function enterPit(c,rFrom){
   // il computer sceglie la riparazione completa quando l’auto è messa male
   const full=c!==player&&!pen&&c.dmg>=55&&!lastLap(c)&&Math.random()<0.75;
   c.pit={t:0,sIn,sG,sOut,t1,t2:move-t1,served:false,penalty:pen,red,full,map:false,choice:(c.tyre==='soft'&&c.softLeft<=0)?'hard':c.tyre};
-  c.penalty=false;
+  if(pen) c.penalty--;   // si sconta uno stop and go per volta
   c.wantPit=false; c.stops++; c.prevRear=null; c.steer=0; c.lapBad=true;   // il giro in cui si rientra non vale
   if(c===player) showMsg(pen?'Stop di penalità: 10 secondi':'Ai box: '+Math.round(pitTotal(c.pit))+' secondi'+(red?' (preavviso −'+red+' s)':''),1.8,true);
 }
@@ -101,6 +101,62 @@ function pitEntryCheck(c,near){
   if(r<0||r>PIT.sC-PIT.sA) return;
   if(r>50&&near.d>WD[near.i]+20&&onPitLane(c.x,c.y)){enterPit(c,r);return;}
   if(r>220&&r<300&&(c.flag||c.penalty||(c.st&&c.st.k==='X'&&!c.st.done)||(c!==player&&c.wantPit))) enterPit(c,r);
+}
+// ================= limiti della pista e penalità =================
+// Ruote: 4 punti dell’auto (avanti/dietro ±12, ai lati ±8). Un’auto è fuori quando tutte e 4 le ruote
+// sono oltre il bordo della pista: di più di 10 px avviso, di più di 25 px bandiera bianca e nera.
+// Dopo un avviso gli avvisi si fermano per 2 secondi; se la stessa uscita arriva a 25 px l’avviso diventa la penalità.
+// 5 avvisi = stop and go. Dopo 2 stop and go (per qualunque motivo) il successivo è la bandiera nera.
+const TL_WARN=10, TL_PEN=25, TL_CD=2, TL_MAX_WARN=5, SG_MAX=2;
+// corsia box allargata: comprende la striscia tra la pista e la corsia, dove si entra e si esce dai box
+function nearPit(x,y){
+  if(x<PB[0]-140||x>PB[2]+140||y<PB[1]-140||y>PB[3]+140) return false;
+  return distPoly(x,y,PIT_PTS)<PIT_HALF+70;
+}
+function wheelsOff(c,near){
+  const i=near.i, a=T[i], b=T[(i+1)%N], t=near.t;
+  const px=a.x+(b.x-a.x)*t, py=a.y+(b.y-a.y)*t, nx=a.nx+(b.nx-a.nx)*t, ny=a.ny+(b.ny-a.ny)*t, hw=WD[i];
+  const fx=Math.cos(c.a), fy=Math.sin(c.a);
+  let off=Infinity;   // la ruota più vicina alla pista decide
+  for(const l of [12,-12]) for(const s of [8,-8]){
+    const x=c.x+fx*l-fy*s, y=c.y+fy*l+fx*s;
+    if(inSquare(x,y)||nearPit(x,y)) return 0;   // piazze, corsia box e raccordi con la pista contano come pista
+    off=Math.min(off,Math.abs((x-px)*nx+(y-py)*ny)-hw);
+  }
+  return off;
+}
+function trackLimits(c,near,dt){
+  c.tlCd=Math.max(0,(c.tlCd||0)-dt);
+  if(state!=='race'||c.pit||c.out||c.gone||c.sink>0||c.blink>0||c.finished) return;
+  const off=wheelsOff(c,near);
+  if(off<=TL_WARN){ c.tlLevel=0; return; }   // almeno una ruota in pista: l’uscita è finita
+  const lv=c.tlLevel|0;
+  if(SESSION){   // prove e qualifiche: niente penalità, il giro non vale
+    if(lv<1){ c.tlLevel=1; if(!c.lapBad&&c===player) showMsg('Limiti della pista: giro non valido',1.8,true); c.lapBad=true; }
+    return;
+  }
+  if(off>TL_PEN&&lv<2){
+    c.tlLevel=2;
+    if(lv===1) c.tlWarn=Math.max(0,(c.tlWarn|0)-1);   // l’avviso di questa uscita diventa la penalità
+    stopGo(c,'fuori pista oltre '+TL_PEN+' px');
+    return;
+  }
+  if(lv<1&&c.tlCd<=0){
+    c.tlLevel=1; c.tlCd=TL_CD; c.tlWarn=(c.tlWarn|0)+1;
+    if(c.tlWarn>=TL_MAX_WARN){ c.tlWarn=0; stopGo(c,TL_MAX_WARN+' avvisi per i limiti della pista'); }
+    else if(c===player){ showMsg('Limiti della pista: avviso '+c.tlWarn+'/'+TL_MAX_WARN,1.6,true); sfxBeep(330,0.12); }
+  }
+}
+// bandiera bianca e nera: stop and go ai box; dopo SG_MAX stop and go la penalità successiva è la bandiera nera
+function stopGo(c,why){
+  if((c.sg|0)>=SG_MAX){ blackFlag(c,why); return; }
+  c.sg=(c.sg|0)+1; c.penalty=(c.penalty|0)+1; if(c!==player) c.wantPit=true;
+  if(c===player){ showMsg('Bandiera bianca e nera: '+why+' · stop and go '+c.sg+'/'+SG_MAX,2.8,true); sfxBeep(260,0.25); }
+}
+function blackFlag(c,why){
+  c.dsq=true; c.out=true; c.outT=0; c.pit=null; c.penalty=0; c.flag=false; c.wantPit=false; c.hold=false;
+  showMsg(c===player?'Bandiera nera: squalificato ('+why+')':c.name+': bandiera nera',2.8,true);
+  if(c===player) sfxBeep(200,0.4);
 }
 // ================= strategie dello stint (una per treno di gomme, anche per il computer) =================
 const STINT={
@@ -167,6 +223,8 @@ function stintStatus(c){
 
 // ================= motore rotto, safety car, bandiera rossa (solo 24 minuti) =================
 const ENGINE_P=1/200, SC_SPEED=260;
+// dietro la safety car: distanza tra i centri di due auto in fila (un’auto è lunga circa 40)
+const SC_GAP=100, SC_GAP_MIN=84;
 const engineOn=()=>!(MAP&&MAP.engineFail===false)&&(TIMED||!!(GP&&GP.phase==='final'&&!SESSION));   // guasti: Endurance e gara lunga del GP, se la pista li prevede
 const carS=c=>c.near?S[c.near.i]+c.near.t*SEG[c.near.i]:0;
 // tiri per il guasto al motore nel giro che comincia; con la mappa aggressiva vale anche fuori dall’Endurance
@@ -196,6 +254,8 @@ function engineFail(c){
 function deploySC(z,laps){
   if(state==='pause'){setTimeout(()=>deploySC(z,laps),500);return;}
   if(state!=='race'||SC||chequered) return;
+  // ultimo giro dopo una safety car arrivata in fondo alla gara: non può rientrare in pista
+  if(scFinal){ for(const c of cars) c.hold=false; return; }
   if(MAP.noSC){ redFlag(z); return; }   // regola della pista: niente safety car, ogni neutralizzazione è bandiera rossa
   const lead=ORDER.find(c=>!c.out&&!c.gone)||ORDER[0];
   if(!lead) return;
@@ -204,6 +264,7 @@ function deploySC(z,laps){
 }
 function endSC(){
   SC=null; rainNeutral=false; for(const c of cars) if(c.hold){c.hold=false;c.gone=true;}
+  if(scOver){ scFinal=true; showMsg('Safety car rientra: ultimo giro, bandiera verde',2.6,true); return; }
   showMsg('Safety car rientra: bandiera verde',2.2,true);
 }
 function redFlag(z){
@@ -255,7 +316,9 @@ function scCap(c){
   const ahead=ORDER[c.pos-2];
   if(ahead&&!ahead.out&&!ahead.gone&&!ahead.pit){
     const g=relS(carS(ahead)-sC);
-    if(g>0&&g<95) cap=Math.min(cap,Math.hypot(ahead.vx,ahead.vy)*0.98+(g>60?25:0));
+    // almeno una vettura di spazio: si rallenta sotto SC_GAP_MIN, si tiene il passo fino a SC_GAP, oltre si recupera piano
+    if(g>0&&g<SC_GAP+60){ const va=Math.hypot(ahead.vx,ahead.vy);
+      cap=Math.min(cap,g<SC_GAP_MIN?va*0.75:g<SC_GAP?va*0.97:va+(g-SC_GAP)*0.6); }
   }
   return cap;
 }
@@ -294,16 +357,24 @@ function lapCheck(c,near,drive,speed,dt){
     const tw=stintLap(c,Math.round(c.tyre==='soft'?rnd(10,20):c.tyre==='hard'?rnd(5,12):wf<=0?rnd(40,50):wf<0.5?rnd(10,24):rnd(5,12)));
     c.lapT=0; c.wetT=0;
     c.wear=Math.min(100,c.wear+tw);
-    let fin=false;
+    let fin=false, ext=false;
     if(!c.finished){
       if(SESSION) fin=SESSION.kind==='quali'&&raceTime>=SESSION.dur;   // qualifiche: dopo la bandiera si chiude il giro
-      else if(!TIMED) fin=c.laps>=LAPS;
+      else if(!TIMED){
+        fin=c.laps>=LAPS;
+        // la gara non finisce dietro la safety car: un giro in più finché non rientra, poi un ultimo giro senza safety car
+        if(fin&&SC&&finishCount===0){ fin=false; ext=true; LAPS=c.laps+1; scOver=true; }
+      }
       else if(chequered) fin=true;
       else if(raceTime>=RACE_SECS&&standings()[0]===c){
-        chequered=true; fin=true;
-        if(c!==player&&!player.finished&&!player.out) showMsg('Bandiera a scacchi!',2.2,true);
+        if(SC){ ext=true; scOver=true; }   // tempo scaduto sotto safety car: si continua finché non rientra
+        else {
+          chequered=true; fin=true;
+          if(player&&c!==player&&!player.finished&&!player.out) showMsg('Bandiera a scacchi!',2.2,true);
+        }
       }
     }
+    if(ext&&(c!==player||!player.finished)) showMsg('Safety car in pista: si corre un giro in più',2.4,true);
     if(c.emap>0) c.emap--;                                     // la mappa aggressiva dura 3 giri
     if(!fin&&!c.finished) engineRoll(c,c.emap>0?4:1);          // con la mappa il rischio si calcola 4 volte
     if(fin){
@@ -313,9 +384,9 @@ function lapCheck(c,near,drive,speed,dt){
         showMsg(c.finishPos===1?'Vittoria!':c.finishPos+'° posto',2.5);
         if(!TIMED){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
       }
-    } else if(c===player&&!c.finished){
+    } else if(c===player&&!c.finished&&!ext){
       showMsg(SESSION?(!valid?'Giro non valido: passaggio ai box':flying?'Tempo '+fmt(lt)+(lt===c.fbest?' · migliore':''):'Giro di lancio concluso')+recTxt
-        :(TIMED?'Giro '+(c.laps+1):c.laps===LAPS-1?'Ultimo giro!':'Giro '+(c.laps+1)+'/'+LAPS)+'  gomme +'+tw+'%'+recTxt,1.8,true);
+        :(TIMED?'Giro '+(c.laps+1):c.laps===LAPS-1&&!(SC&&scOver)?'Ultimo giro!':'Giro '+(c.laps+1)+'/'+LAPS)+'  gomme +'+tw+'%'+recTxt,1.8,true);
     }
   }
 }

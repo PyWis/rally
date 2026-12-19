@@ -5,6 +5,7 @@
 let cars=[], player=null;
 let state='intro', countdown=0, raceTime=0, LAPS=3, MODE_KEY='3', sel=3, tyreSel='hard', colorSel=0, finishCount=0;
 let diffSel=diffKey(SAVE.diff), trackSel=clamp(SAVE.track|0,0,MAPS.length-1), CH=null, raceRound=0;
+let LIC=null;   // gara licenza in corso: {map, diff, done}
 let GP=null, SESSION=null;   // Gran Premio: weekend in corso e sessione a tempo (prove libere o qualifiche)
 let scAhead=null;            // auto davanti a te mentre c’è la safety car (per scoprire i sorpassi)
 const scPassed=new Map();    // auto che ti hanno passato con la safety car: hai 3 secondi per riprenderti la posizione
@@ -24,6 +25,7 @@ const particles=[];
 const cam={x:0,y:0,zoom:1,shake:0};
 let msgT=0;
 let SC=null, redT=0, ORDER=[];
+let scOver=false, scFinal=false;   // safety car alla fine della gara: giri in più, poi un ultimo giro senza safety car
 const POINTS={storico:[10,6,4,3,2,1], moderno:[25,18,15,12,10,8,6,4,2,1]};
 const AI_KEYS=['corner','vtop','softPref','dryEager','pitThr','style','defend','dec'];
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
@@ -106,6 +108,7 @@ function planForecasts(){
 }
 function startRace(){
   if(GP){ startWeekend(); return; }
+  if(LIC){ beginRace({map:LIC.map, laps:'time', modeKey:'time', roster:buildRoster(2,colorSel,LIC.diff)}); return; }
   const mode=CH?CH.fmt:sel;
   beginRace({map:CH?chMap(CH):MAPS[trackSel], laps:mode, modeKey:String(mode), roster:CH?CH.roster:buildRoster(mode==='time'?2:1,colorSel)});
 }
@@ -116,7 +119,7 @@ function beginRace(o){
   if(!MAP||MAP.id!==map.id) loadTrack(map); else resetWorld();
   SESSION=o.session||null;
   TIMED=o.laps==='time'; LAPS=(TIMED||SESSION)?9999:o.laps; MODE_KEY=o.modeKey; raceRound=CH?CH.round:0;
-  chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear();
+  chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear(); scOver=false; scFinal=false;
   rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
   const roster=o.roster.filter(r=>!o.active||o.active.includes(r.key));
   cars=roster.map((r,id)=>{const c=makeCar(id,r.team,r.name); c.key=r.key; if(!r.player) for(const k of AI_KEYS) c[k]=r[k]; return c;});
@@ -161,7 +164,8 @@ function beginRace(o){
   document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('on'));
 }
 function showMenu(){
-  CH=null; GP=null; SESSION=null; $('hof').hidden=true;
+  if(LIC&&!LIC.done) licResult(false);   // abbandonare la gara licenza vale come non superarla
+  LIC=null; CH=null; GP=null; SESSION=null; $('hof').hidden=true;
   state='intro'; document.getElementById('finish').hidden=true; document.getElementById('intro').hidden=false;
   if(MAPS[trackSel].id!==MAP.id) loadTrack(MAPS[trackSel]);
   updateMenu();
@@ -182,7 +186,7 @@ addEventListener('keydown',e=>{
     if(document.activeElement&&document.activeElement.tagName==='BUTTON') return;  // Invio e Spazio attivano il pulsante col focus
     e.preventDefault();menuStart();return;}
   if(KEYMAP[e.code]){input[KEYMAP[e.code]]=true;e.preventDefault();}
-  if(e.code==='KeyR'&&!e.repeat&&state!=='intro'&&!CH&&!GP) startRace();
+  if(e.code==='KeyR'&&!e.repeat&&state!=='intro'&&!CH&&!GP&&!LIC) startRace();
   {const t={Digit1:'soft',Digit2:'hard',Digit3:'wet',Digit4:'full',Digit5:'map',Numpad1:'soft',Numpad2:'hard',Numpad3:'wet',Numpad4:'full',Numpad5:'map'}[e.code]; if(t&&!e.repeat) pitPick(t);}
   {const k={KeyE:'E',KeyX:'X',KeyZ:'Z',KeyQ:'Q',KeyC:'C'}[e.code]; if(k&&!e.repeat&&player) useStint(player,k);}
 });
