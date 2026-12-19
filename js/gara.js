@@ -5,7 +5,7 @@
 let cars=[], player=null;
 let state='intro', countdown=0, raceTime=0, LAPS=3, MODE_KEY='3', sel=3, tyreSel='hard', colorSel=0, finishCount=0;
 let diffSel=diffKey(SAVE.diff), trackSel=clamp(SAVE.track|0,0,MAPS.length-1), CH=null, raceRound=0;
-let LIC=null;   // gara licenza in corso: {map, diff, done}
+let LIC=null;   // gara licenza in corso: {map, diff, done} (vedi js/menu.js)
 let GP=null, SESSION=null;   // Gran Premio: weekend in corso e sessione a tempo (prove libere o qualifiche)
 let scAhead=null;            // auto davanti a te mentre c’è la safety car (per scoprire i sorpassi)
 const scPassed=new Map();    // auto che ti hanno passato con la safety car: hai 3 secondi per riprenderti la posizione
@@ -109,7 +109,7 @@ function planForecasts(){
 }
 function startRace(){
   if(GP){ startWeekend(); return; }
-  if(LIC){ beginRace({map:LIC.map, laps:'time', modeKey:'time', roster:buildRoster(2,colorSel,LIC.diff)}); return; }
+  if(LIC){ beginRace({map:LIC.map, laps:9, modeKey:'9', roster:buildRoster(1,colorSel,LIC.diff)}); return; }
   const mode=CH?CH.fmt:sel;
   beginRace({map:CH?chMap(CH):MAPS[trackSel], laps:mode, modeKey:String(mode), roster:CH?CH.roster:buildRoster(mode==='time'?2:1,colorSel)});
 }
@@ -166,7 +166,6 @@ function beginRace(o){
   document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('on'));
 }
 function showMenu(){
-  if(LIC&&!LIC.done) licResult(false);   // abbandonare la gara licenza vale come non superarla
   LIC=null; CH=null; GP=null; SESSION=null; $('hof').hidden=true;
   state='intro'; document.getElementById('finish').hidden=true; document.getElementById('intro').hidden=false;
   if(MAPS[trackSel].id!==MAP.id) loadTrack(MAPS[trackSel]);

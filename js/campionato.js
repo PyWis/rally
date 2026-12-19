@@ -48,6 +48,7 @@ function awardPoints(table=POINTS[CH.pts],endRound=true,resetLast=true){
   SAVE[slot]=done?null:CH;
   if(done&&endRound){   // campionato concluso: sblocchi
     const champ=champTable()[0].r.player, before=unlockSet();
+    SAVE.chDone=(SAVE.chDone|0)+1;   // campionati portati a termine (3 aprono l’Endurance)
     if(CH.kind==='fia'){ SAVE.gpDone=(SAVE.gpDone|0)+1; if(champ) SAVE.gpWon=true; }
     else if(CH.kind==='endu'){ if(champ) SAVE.sydUntil=Date.now()+SYD_DAYS*DAY; }   // GP internazionali aperti 7 giorni (ogni vittoria li fa ripartire)
     else if(champ) SAVE.classicWon=true;
@@ -244,7 +245,7 @@ function endSession(){
     list:listRows(GP.grid.map(ros),(r,i)=>timeTxt(qOf(r.key))+' · '+(i<n3?'Q3':i<n2?'Q2':'Q1')),next:GP.endu?'Gara · '+GP.finalLaps+' giri':'Gara sprint · '+GP.sprintLaps+' giri',tyres:'r'});
 }
 function gpShow(o){
-  $('hofEntry').hidden=true; $('licBox').hidden=true;
+  $('hofEntry').hidden=true;
   $('finSub').textContent=o.sub; $('finTitle').textContent=o.title; $('finText').textContent=o.text;
   $('finList').innerHTML=o.list; $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
   for(const id of ['againBtn','champNext','champGo','champMenu']) $(id).hidden=true;
@@ -263,7 +264,7 @@ function gpShow(o){
   $('finish').hidden=false; $('finish').scrollTop=0;
 }
 function gpRaceFinish(){
-  endShown=true; finLive=true; SAVE.played[MAP.id]=true; store(); licRun();
+  endShown=true; finLive=true; SAVE.played[MAP.id]=true; store();
   const fin=GP.phase===(GP.endu?'endu':'final'), mid=GP.endu&&GP.phase==='final';
   const what=GP.phase==='sprint'?'Sprint '+GP.sprintLaps+' giri':GP.phase==='endu'?'Gara 24 minuti':'Gara '+GP.finalLaps+' giri';
   gpShow({sub:MAP.name+' · '+(GP.endu?'Endurance':GP.sydney?'GP di '+MAP.name:'Gran Premio')+' · '+what,
