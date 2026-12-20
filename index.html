@@ -173,7 +173,9 @@
   <div class="it"><h3>Gravità ridotta</h3><p>Sulla Luna l’aderenza in curva e la frenata sono quasi la metà: in rettilineo si va forte come sulla Terra, in curva no. Non piove mai.</p></div>
   <div class="it"><h3>Salina</h3><p>Le gomme dure sono vietate: si corre solo con le morbide, senza limite di set.</p></div>
   <div class="it"><h3>Meteo della Foresta</h3><p>A ogni giro asciutto c’è il 50% di probabilità che cominci una pioggia di 2 giri e il 20% di una pioggia di 3 giri. A ogni giro che comincia già sotto la pioggia c’è il 33% di probabilità che arrivi anche una seconda pioggia, sempre di 1 solo giro: è la doppia pioggia.</p></div>
+  <div class="it"><h3>Safety car</h3><p>Niente sorpassi, ma un’auto che va sotto i 70 km/h si può superare, anche dagli avversari. Se entra nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, accompagna le auto al traguardo e rientra subito. Quando le auto sono allineate, le doppiate possono accelerare per sdoppiarsi e rimettersi in fondo alla fila. Con il tasto K (o il pulsante VELOCE sul telefono) attivi la modalità veloce: il computer guida la tua auto fino all’ultima curva prima della ripartenza (premi di nuovo K per riprendere prima).</p></div>
   <div class="it"><h3>Bandiera rossa</h3><p>Prima della ripartenza si apre il pannello dei box: puoi cambiare gomme e i danni vengono dimezzati.</p></div>
+  <div class="it"><h3>Qualifiche</h3><p>Q1, Q2 e Q3 da 3 minuti: dopo Q1 e dopo Q2 vengono eliminati i 7 più lenti. Se tra i qualificati finirebbero auto senza tempo, passano tutte, anche oltre il numero previsto. Con la doppia pioggia esce la bandiera rossa: in Q1 e Q2 la sessione finisce e si passa a quella successiva, in Q3 si aggiunge un minuto. Dopo la bandiera rossa si riparte dalla griglia, sempre sotto la pioggia e con le gomme da pioggia nuove.</p></div>
   <div class="it"><h3>Fantasma</h3><p>Dal secondo giro corri contro il fantasma del tuo giro migliore.</p></div>
   <div class="it keys-desk"><h3>Comandi</h3>
     <ul>
@@ -187,6 +189,7 @@
       <li><span><kbd>R</kbd></span><span>Ricomincia</span></li>
       <li><span><kbd>P</kbd><kbd>Esc</kbd></span><span>Pausa</span></li>
       <li><span><kbd>M</kbd></span><span>Audio</span></li>
+      <li><span><kbd>K</kbd></span><span>Modalità veloce dietro la safety car</span></li>
     </ul>
   </div>
   <div class="it keys-mob"><h3>Comandi</h3>
@@ -269,9 +272,12 @@
 </div>
 
 <div id="touch">
-  <div class="pad">
-    <button data-k="left" aria-label="Sterza a sinistra">◀</button>
-    <button data-k="right" aria-label="Sterza a destra">▶</button>
+  <div class="pad l">
+    <button class="hb fast" id="fastBtn" hidden aria-label="Modalità veloce dietro la safety car" aria-pressed="false">VELOCE</button>
+    <div class="row">
+      <button data-k="left" aria-label="Sterza a sinistra">◀</button>
+      <button data-k="right" aria-label="Sterza a destra">▶</button>
+    </div>
   </div>
   <div class="pad r">
     <button class="hb" data-k="hb" aria-label="Freno a mano">MANO</button>

@@ -5,7 +5,8 @@
 function aiControl(c,dt){
   const ctrl={thr:0,brk:0,steer:0,hb:false};
   if(c.out||c.gone||!c.near||c.pit) return ctrl;
-  if(!c.finished&&SESSION){
+  if(c===player){}   // guida automatica dietro la safety car: niente strategie né soste decise dal computer
+  else if(!c.finished&&SESSION){
     // prove libere: niente box · qualifiche: si rientra solo per la bandiera arancione o per cambiare gomme col meteo
     if(SESSION.kind==='quali'){
       if(c.flag) c.wantPit=true;
@@ -40,7 +41,7 @@ function aiControl(c,dt){
     else if(fw<-20&&Math.abs(lat)<60&&o.vx*fx+o.vy*fy>vf+10) threat=true;
   }
   const hwi=WD[near.i], lim=hwi-22;
-  if(blk&&!SC){
+  if(blk&&(!SC||(c===player?!!c.unlap:scPassOk(c,blk)))){
     const o=blk, ovf=o.vx*fx+o.vy*fy;
     if(ovf<vf-15||bfw<45){
       if(cornerNear&&c.style==='paziente'&&!c.finished){

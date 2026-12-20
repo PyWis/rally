@@ -26,6 +26,8 @@ const cam={x:0,y:0,zoom:1,shake:0};
 let msgT=0;
 let SC=null, redT=0, ORDER=[];
 let scOver=false, scFinal=false;   // safety car alla fine della gara: giri in più, poi un ultimo giro senza safety car
+let gridLap=0, scEndLap=-1;   // giro del primo dopo l’ultima partenza dalla griglia e giro in cui è rientrata l’ultima safety car
+let autoSC=false;   // tasto K: modalità veloce, il computer guida la tua auto dietro la safety car
 const POINTS={storico:[10,6,4,3,2,1], moderno:[25,18,15,12,10,8,6,4,2,1]};
 const AI_KEYS=['corner','vtop','softPref','dryEager','pitThr','style','defend','dec'];
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
@@ -135,7 +137,7 @@ function beginRace(o){
   if(!MAP||MAP.id!==map.id) loadTrack(map); else resetWorld();
   SESSION=o.session||null;
   TIMED=o.laps==='time'; LAPS=(TIMED||SESSION)?9999:o.laps; MODE_KEY=o.modeKey; raceRound=CH?CH.round:0;
-  chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear(); scOver=false; scFinal=false;
+  chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear(); scOver=false; scFinal=false; gridLap=0; scEndLap=-1; autoSC=false;
   rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
   const roster=o.roster.filter(r=>!o.active||o.active.includes(r.key));
   cars=roster.map((r,id)=>{const c=makeCar(id,r.team,r.name); c.key=r.key; if(!r.player) for(const k of AI_KEYS) c[k]=r[k]; return c;});
@@ -203,13 +205,14 @@ addEventListener('keydown',e=>{
     e.preventDefault();menuStart();return;}
   if(KEYMAP[e.code]){input[KEYMAP[e.code]]=true;e.preventDefault();}
   if(e.code==='KeyR'&&!e.repeat&&state!=='intro'&&!CH&&!GP&&!LIC) startRace();
+  if(e.code==='KeyK'&&!e.repeat) toggleAutoSC();
   {const t={Digit1:'soft',Digit2:'hard',Digit3:'wet',Digit4:'full',Digit5:'map',Numpad1:'soft',Numpad2:'hard',Numpad3:'wet',Numpad4:'full',Numpad5:'map'}[e.code]; if(t&&!e.repeat) pitPick(t);}
   {const k={KeyE:'E',KeyX:'X',KeyZ:'Z',KeyQ:'Q',KeyC:'C'}[e.code]; if(k&&!e.repeat&&player) useStint(player,k);}
 });
 addEventListener('keyup',e=>{if(KEYMAP[e.code]) input[KEYMAP[e.code]]=false;});
 addEventListener('blur',()=>{for(const k in input) input[k]=false;});
 addEventListener('pointerdown',audioInit);
-document.querySelectorAll('#touch button').forEach(b=>{
+document.querySelectorAll('#touch button[data-k]').forEach(b=>{
   const k=b.dataset.k;
   const on=e=>{e.preventDefault();input[k]=true;b.classList.add('on');try{b.setPointerCapture(e.pointerId);}catch(_){}};
   const off=()=>{input[k]=false;b.classList.remove('on');};
@@ -217,6 +220,9 @@ document.querySelectorAll('#touch button').forEach(b=>{
   b.addEventListener('pointercancel',off); b.addEventListener('lostpointercapture',off);
   b.addEventListener('contextmenu',e=>e.preventDefault());
 });
+// pulsante touch della modalità veloce (come il tasto K)
+$('fastBtn').addEventListener('pointerdown',e=>{ e.preventDefault(); audioInit(); toggleAutoSC(); });
+$('fastBtn').addEventListener('contextmenu',e=>e.preventDefault());
 document.querySelectorAll('#pitPanel button').forEach(b=>b.addEventListener('pointerdown',e=>{
   e.preventDefault(); pitPick(b.dataset.tyre||b.dataset.pp);
 }));

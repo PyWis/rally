@@ -257,12 +257,15 @@ body:has(#intro:not([hidden])) #touch,body:has(#hof:not([hidden])) #touch{visibi
 @media (pointer:coarse){#touch{display:flex}}
 .pad{display:flex;gap:14px;align-items:flex-end;pointer-events:auto}
 .pad.r{flex-direction:column;align-items:flex-end;gap:12px}
-.pad.r .row{display:flex;gap:14px}
+.pad.r .row,.pad.l .row{display:flex;gap:14px}
+.pad.l{flex-direction:column;align-items:flex-start;gap:12px}
 #touch button{width:72px;height:72px;font-size:22px;color:var(--ink);background:rgba(20,22,58,.62);border:2px solid rgba(160,165,255,.55);border-radius:18px;touch-action:none;
   -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 #touch button[data-k="up"]{background:rgba(232,50,47,.55);border-color:rgba(255,140,130,.8)}
 #touch button.on{background:var(--gold);color:var(--night);border-color:var(--gold)}
 #touch button.hb{height:40px;width:158px;font-family:var(--px);font-size:9px;border-radius:12px}
+#touch button.fast{background:rgba(242,195,32,.45);border-color:rgba(255,220,120,.85)}   /* modalità veloce dietro la safety car */
+#touch button.fast[hidden]{display:none}
 
 /* ================= SMARTPHONE: interfaccia arcade ================= */
 @media (max-width:760px), (pointer:coarse) and (max-height:520px){

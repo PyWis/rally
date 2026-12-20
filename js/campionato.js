@@ -97,9 +97,11 @@ function showChampTable(){
 }
 
 // ================= Gran Premio =================
-// Prove libere 3 min (dure, box chiusi) · Qualifiche Q1-Q2-Q3 da 3 min, dopo Q1 e Q2 escono i 5 più lenti (1 set di morbide)
+// Prove libere 3 min (dure, box chiusi) · Qualifiche Q1-Q2-Q3 da 3 min, dopo Q1 e Q2 escono i 7 più lenti (1 set di morbide)
+// · Doppia pioggia in qualifica: bandiera rossa. In Q1 e Q2 la sessione finisce e si passa alla successiva, in Q3 si aggiunge un minuto;
+//   si riparte dalla griglia, sotto la pioggia e con le gomme da pioggia
 // · Sprint 3 giri con la griglia delle qualifiche · Gara 15 giri con la griglia dei giri migliori della sprint (2 set di morbide tra sprint e gara)
-const GP_PRACTICE=180, GP_Q=180;
+const GP_PRACTICE=180, GP_Q=180, GP_QCUT=7;   // GP_QCUT: auto eliminate in Q1 e in Q2
 const phaseLabel=()=>!GP?'':GP.phase==='practice'?'Prove libere':GP.phase==='quali'?'Qualifiche Q'+(GP.seg+1):GP.phase==='sprint'?'Sprint':GP.phase==='endu'?'Gara 24 minuti':GP.endu?'Gara 15 giri':'Gara';
 function sessionClock(){
   if(!SESSION) return '';
@@ -131,7 +133,7 @@ function startWeekend(opt={}){
     SESSION=null; cars=[]; player=null; state='gpbreak'; GP.next='quali';
     $('intro').hidden=true; $('pause').hidden=true;
     gpShow({sub:map.name+' · Endurance · tappa '+(CH.round+1)+' di '+chLen(CH),title:'Qualifiche',
-      text:'Qualifiche Q1, Q2 e Q3 (dopo Q1 e Q2 escono i 5 più lenti), poi la gara di '+GP.finalLaps+' giri e la gara di 24 minuti: entrambe danno punti. L’ordine di uscita in Q1 è estratto a sorte. In qualifica hai un solo set di morbide.',
+      text:'Qualifiche Q1, Q2 e Q3 (dopo Q1 e Q2 escono i 7 più lenti), poi la gara di '+GP.finalLaps+' giri e la gara di 24 minuti: entrambe danno punti. L’ordine di uscita in Q1 è estratto a sorte. In qualifica hai un solo set di morbide.',
       list:listRows(GP.rank.map(k=>roster.find(r=>r.key===k)),()=>''),next:'Qualifiche · Q1',tyres:'q'});
     return;
   }
@@ -141,7 +143,7 @@ function startWeekend(opt={}){
 // gomme del computer in qualifica: pioggia se piove, la morbida nella Q in cui rischia di uscire, altrimenti dure nuove
 function aiQualiTyre(c){
   if(raining) return 'wet';
-  const n=GP.roster.length, idx=GP.rank.indexOf(c.key), target=idx<n-10?2:idx<n-5?1:0;
+  const n=GP.roster.length, idx=GP.rank.indexOf(c.key), target=idx<n-2*GP_QCUT?2:idx<n-GP_QCUT?1:0;
   return GP.seg>=target&&c.softLeft>0?'soft':'hard';
 }
 function startQuali(){
@@ -149,19 +151,23 @@ function startQuali(){
   if(!GP.weather){ GP.weather=makeWeather(9);
     GP.weather.trackRain=GP.weather.trackRain.filter(p=>!p.fixed); GP.weather.forecasts=GP.weather.forecasts.filter(f=>!f.fixed); }   // la pioggia fissa vale per le gare
   const seg=GP.seg;
-  const q3Rain=seg===2&&GP.map.rain&&GP.map.rain.q3?[{start:(GP.qClock/60-1)*N,end:((GP.qClock+GP_Q+200)/60)*N,laps:3}]:null;
+  // dopo la bandiera rossa per doppia pioggia: si parte dalla griglia, sotto la pioggia, con le gomme da pioggia nuove
+  const red=seg>0&&!!GP.redStart; GP.redStart=false;
+  const q3Rain=seg===2&&!red&&GP.map.rain&&GP.map.rain.q3?[{start:(GP.qClock/60-1)*N,end:((GP.qClock+GP_Q+200)/60)*N,laps:3}]:null;
   beginRace({map:GP.map,laps:9999,modeKey:'gp',roster:GP.roster,active:GP.active,grid:GP.rank,softs:GP.softQ,weather:GP.weather,
-    place:seg>0?GP.place:null, keepTyres:seg>0,
+    place:seg>0&&!red?GP.place:null, keepTyres:seg>0,
     session:{kind:'quali',dur:GP_Q,seg,clock0:seg>0?GP.qClock:0}, extraRain:q3Rain,   // l’orologio del meteo prosegue da dove era finita la Q precedente
     tyre:c=>{
+      if(red&&!MAP.ice) return 'wet';
       if(seg>0) return GP.qTyre[c.key]||'hard';   // tra una Q e l’altra le gomme restano quelle montate
       if(c===player) return GP.tyreNext;
       return aiQualiTyre(c);
     }});
   if(seg>0) for(const c of cars){
-    c.wear=(GP.qWear[c.key]||0)-10;   // usura recuperata di 10 punti (può andare sotto zero)
+    c.wear=red?0:(GP.qWear[c.key]||0)-10;   // usura recuperata di 10 punti (può andare sotto zero); dopo la bandiera rossa gomme nuove
     const s=GP.qCar[c.key]; if(!s) continue;   // l’auto resta com’è: danni, bandiera arancione, auto distrutta
-    c.dmg=s.dmg; c.flag=s.flag; c.pull=s.pull; c.wantPit=s.flag;
+    c.dmg=red?Math.round(s.dmg/2):s.dmg;   // durante la bandiera rossa i danni vengono dimezzati
+    c.flag=s.flag&&c.dmg>50; c.pull=s.pull; c.wantPit=c.flag;
     if(s.out){c.out=true; c.gone=true;}
   }
   if(!player) showMsg('Sei eliminato: la sessione scorre veloce',2.4,true);
@@ -172,6 +178,20 @@ function startGpRace(kind){
   beginRace({map:GP.map,laps:kind==='sprint'?GP.sprintLaps:kind==='endu'?'time':GP.finalLaps,modeKey:kind==='endu'?'time':'gp',roster:GP.roster,grid:GP.grid,softs:GP.softR,
     extraRain:firstRace&&GP.wetStart?[{start:-N,end:1.5*N,laps:1.5}]:null,
     tyre:c=>c===player?GP.tyreNext:(raining?'wet':(Math.random()<0.5?'soft':'hard'))});
+}
+// doppia pioggia in qualifica: bandiera rossa. Resta una sola pioggia, che continua anche dopo la ripartenza.
+// Q1 e Q2: la sessione finisce subito e si passa alla successiva · Q3: un minuto in più e ripartenza dalla griglia
+function qualiRedFlag(){
+  const inP=p=>!!p&&leadProg>=p.start&&leadProg<p.end;
+  const act=[rainPlan,...trackRain].filter(inP);
+  const keep=act.reduce((a,p)=>p.end>a.end?p:a,act[0]);
+  for(const p of act) if(p!==keep) p.end=leadProg;
+  if(keep) keep.end=Math.max(keep.end,leadProg+1.5*N);
+  heavyRain=false; raining=true;
+  if(GP.seg<2||SESSION.flag){ GP.redStart=GP.seg<2; SESSION.red=true; endSession(); return; }
+  SESSION.dur+=60; floodRestart=true; SC=null; state='redflag'; redT=5; redReason='doppia pioggia';
+  if(player) player.rfChoice=null;
+  showMsg('Doppia pioggia · bandiera rossa · un minuto in più',3.5,true);
 }
 function sessionTick(){
   if(SESSION.kind==='practice'){ if(raceTime>=SESSION.dur) endSession(); return; }
@@ -189,7 +209,7 @@ function sessionStatus(st){
   if(SESSION.kind==='practice') return 'Prove libere · box chiusi';
   if(SESSION.flag) return 'Bandiera a scacchi';
   if(GP.seg>=2) return 'Q3 · si decide la pole';
-  const keep=cars.length-5, pos=st.indexOf(player)+1;
+  const keep=cars.length-GP_QCUT, pos=st.indexOf(player)+1;
   return pos>keep?'<span class="warn">Zona eliminazione · passano i primi '+keep+'</span>':'Passano i primi '+keep;
 }
 function listRows(cs,valFn,outFrom){
@@ -221,15 +241,21 @@ function endSession(){
   GP.qTyre={}; GP.qWear={}; GP.qCar={};
   for(const c of cars){GP.qTyre[c.key]=c.tyre; GP.qWear[c.key]=c.wear; GP.qCar[c.key]={dmg:c.dmg,flag:c.flag,pull:c.pull,out:c.out||c.gone};}
   GP.qtimes[GP.seg]=times;
+  const redTxt=SESSION.red?'Doppia pioggia: bandiera rossa, la Q'+(GP.seg+1)+' finisce qui. ':'';
   if(GP.seg<2){
-    const cut=rk.length-5, out=keys.slice(cut);
+    let cut=Math.max(0,rk.length-GP_QCUT);
+    // tra chi passa ci sarebbero auto senza tempo: passano tutte, anche oltre il numero previsto
+    const noTime=cut>0&&!isFinite(times[keys[cut-1]]);
+    if(noTime) cut=rk.length;
+    const out=keys.slice(cut);
     GP.elim.unshift(out); GP.active=keys.slice(0,cut); GP.rank=GP.active.slice(); GP.seg++; GP.next='quali';
     const meOut=out.includes('tu'), meIn=GP.active.includes('tu');
     gpShow({sub:MAP.name+' · Qualifiche',title:'Fine Q'+GP.seg,
-      text:(meOut?'Sei eliminato: partirai '+(myPos+1)+'°. Q'+(GP.seg+1)+' e il resto delle qualifiche scorrono veloci.':meIn?'Passi in Q'+(GP.seg+1)+' con il '+(myPos+1)+'° tempo.':'Le qualifiche continuano senza di te.')+' Gli ultimi 5 sono eliminati.',
+      text:redTxt+(meOut?'Sei eliminato: partirai '+(myPos+1)+'°. Q'+(GP.seg+1)+' e il resto delle qualifiche scorrono veloci.':meIn?'Passi in Q'+(GP.seg+1)+' con il '+(myPos+1)+'° tempo.':'Le qualifiche continuano senza di te.')+(noTime?' Tra i qualificati ci sarebbero auto senza tempo: passano tutte, nessuno è eliminato.':' Gli ultimi '+GP_QCUT+' sono eliminati.'),
       list:listRows(rk,c=>timeTxt(times[c.key])+(keys.indexOf(c.key)>=cut?' · eliminato':''),cut),
       next:'Qualifiche · Q'+(GP.seg+1),tyres:null});
-    if(meIn) $('finText').textContent+=' Ripartirai da dove sei ora, con le stesse gomme ('+TYRES[GP.qTyre.tu].name.toLowerCase()+'), usura '+Math.round(GP.qWear.tu-10)+'% e danni '+Math.round(GP.qCar.tu.dmg)+'%.';
+    if(meIn&&GP.redStart) $('finText').textContent+=' Si riparte dalla griglia, sotto la pioggia e con le gomme da pioggia nuove; i danni vengono dimezzati.';
+    else if(meIn) $('finText').textContent+=' Ripartirai da dove sei ora, con le stesse gomme ('+TYRES[GP.qTyre.tu].name.toLowerCase()+'), usura '+Math.round(GP.qWear.tu-10)+'% e danni '+Math.round(GP.qCar.tu.dmg)+'%.';
     return;
   }
   GP.grid=[...keys,...GP.elim.flat()]; GP.next=GP.endu?'final':'sprint';
@@ -237,11 +263,11 @@ function endSession(){
   {const endP=GP.qClock/60*N; GP.wetStart=[GP.weather.rainPlan,...GP.weather.trackRain].some(p=>p&&p.end>endP);}
   const gp=GP.grid.indexOf('tu');
   const ros=k=>GP.roster.find(r=>r.key===k);
-  const n3=GP.grid.length-10, n2=GP.grid.length-5;
+  const n3=keys.length, n2=n3+(GP.elim[0]||[]).length;   // quante auto erano in Q3 e in Q2
   const qOf=k=>{const i=GP.grid.indexOf(k); return i<n3?GP.qtimes[2][k]:i<n2?GP.qtimes[1][k]:GP.qtimes[0][k];};
   const first=GP.endu?'la gara di '+GP.finalLaps+' giri':'la sprint';
   gpShow({sub:MAP.name+' · Qualifiche',title:gp===0?'Pole position!':GP.endu?'Griglia della gara':'Griglia della sprint',
-    text:(gp>=0?'Parti '+(gp+1)+'°. ':'')+(GP.endu?'La gara dura '+GP.finalLaps+' giri; hai 2 set di morbide.':'La sprint dura '+GP.sprintLaps+' giri; tra sprint e gara hai 2 set di morbide in tutto.')+(GP.wetStart?' Dopo le qualifiche continua a piovere: '+first+' è bagnata nel primo giro e mezzo.':''),
+    text:redTxt+(gp>=0?'Parti '+(gp+1)+'°. ':'')+(GP.endu?'La gara dura '+GP.finalLaps+' giri; hai 2 set di morbide.':'La sprint dura '+GP.sprintLaps+' giri; tra sprint e gara hai 2 set di morbide in tutto.')+(GP.wetStart?' Dopo le qualifiche continua a piovere: '+first+' è bagnata nel primo giro e mezzo.':''),
     list:listRows(GP.grid.map(ros),(r,i)=>timeTxt(qOf(r.key))+' · '+(i<n3?'Q3':i<n2?'Q2':'Q1')),next:GP.endu?'Gara · '+GP.finalLaps+' giri':'Gara sprint · '+GP.sprintLaps+' giri',tyres:'r'});
 }
 function gpShow(o){

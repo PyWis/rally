@@ -18,6 +18,10 @@ const fcLaps=f=>Math.max(1,Math.ceil((f.rainAt-leadProg)/N));
 function setText(el,v){if(el._v!==v){el.textContent=v;el._v=v;}}
 function updateHud(dt){
   if($('strat').hidden===!!player) $('strat').hidden=!player;
+  // pulsante touch della modalità veloce: solo con la safety car in pista
+  {const fb=$('fastBtn'), show=!!(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit);
+   if(fb.hidden===show) fb.hidden=!show;
+   if(show){ setText(fb,autoSC?'GUIDA TU':'VELOCE'); fb.classList.toggle('on',autoSC); fb.setAttribute('aria-pressed',autoSC?'true':'false'); }}
   if(!player){
     if(SESSION&&state==='race'){ setText(hud.trk,MAP.name+' · '+phaseLabel()+' · '+sessionClock()); boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=sessionBoardHTML();} }
     return;
@@ -75,7 +79,9 @@ function updateHud(dt){
   else if(heavyRain&&rainNeutral&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="sc">Safety car per doppia pioggia · rientra a montare le gomme da pioggia</span>';
   else if(heavyRain&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="red">Doppia pioggia: con gomme da asciutto non sterzi</span>';
   else if(SC&&passed&&!player.out&&!player.finished) stx='<span class="warn">'+passed[0].name+' ti ha passato · riprendi la posizione: '+Math.max(0,SC_GRACE-(raceTime-passed[1])).toFixed(1)+' s</span>';
-  else if(SC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · niente sorpassi</span>';
+  else if(SC&&autoSC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · modalità veloce, guida il computer</span>';
+  else if(SC&&player.unlap&&!player.out&&!player.finished) stx='<span class="sc">Safety car · sei doppiato: puoi sdoppiarti</span>';
+  else if(SC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · niente sorpassi · K modalità veloce</span>';
   else if(player.flag&&!player.out) stx='<span class="warn"><i class="flag"></i>Rientra ai box</span>';
   else if(SESSION&&state==='race'&&!player.finished) stx=sessionStatus(st);
   else if(state==='race'&&!player.finished&&(stintStatus(player)||player.emap>0)) stx=[stintStatus(player),player.emap>0?'Mappa aggressiva · '+(player.emap>1?player.emap+' giri':'1 giro'):''].filter(Boolean).join(' · ');
@@ -164,7 +170,7 @@ function update(dt){
     const sub=2, h=dt/sub;
     for(let s=0;s<sub;s++){
       for(const c of cars){
-        const ctrl=(c===player&&!c.finished&&!c.out)?playerCtrl():aiControl(c,h);
+        const ctrl=(c===player&&!c.finished&&!c.out&&!autoSC)?playerCtrl():aiControl(c,h);
         physics(c,ctrl,h);
         if(c.blink>0) c.blink-=h;
       }
@@ -181,16 +187,19 @@ function update(dt){
     if(ghostRec.length>3*20*600) ghostRec.length=0;
   }
 
+  // safety car: chi va sotto i 70 km/h si può superare
+  if(SC&&state==='race') for(const c of cars) if(!c.pit&&!c.out&&!c.gone&&Math.hypot(c.vx,c.vy)<SC_SLOW) c.slowAt=raceTime;
   // sorpasso in regime di safety car: bandiera bianca e nera e stop ai box obbligatorio
   if(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit&&!player.penalty){
     const ahead=new Set(cars.filter(c=>c!==player&&score(c)>score(player)));
     const live=c=>!c.pit&&!c.out&&!c.gone&&!c.finished;
     if(scAhead){
       // ti ha passato un’auto: hai 3 secondi per riprenderti la posizione senza penalità
-      for(const c of ahead) if(!scAhead.has(c)&&live(c)){ scPassed.set(c,raceTime); showMsg(c.name+' ti ha superato: riprendi la posizione entro '+SC_GRACE+' s',2.2,true); }
+      for(const c of ahead) if(!scAhead.has(c)&&live(c)&&!scPassOk(c,player,3)){ scPassed.set(c,raceTime); showMsg(c.name+' ti ha superato: riprendi la posizione entro '+SC_GRACE+' s',2.2,true); }
       for(const c of scAhead) if(!ahead.has(c)&&live(c)){
         const t=scPassed.get(c); scPassed.delete(c);
         if(t!=null&&raceTime-t<=SC_GRACE){ showMsg('Posizione su '+c.name+' recuperata: nessuna penalità',1.8,true); continue; }
+        if(scPassOk(player,c,3)){ if(scSlow(c,3)) showMsg(c.name+' sotto i 70 km/h: sorpasso consentito',1.8,true); continue; }
         stopGo(player,'sorpasso con la safety car'); break;
       }
     }
@@ -204,10 +213,11 @@ function update(dt){
       const g=relS(SC.s-carS(lead));
       SC.s+=(g>380?140:g<130?SC_SPEED+70:SC_SPEED)*dt;
       if(g<40) SC.s=carS(lead)+80;
-      const dry=SC.rain&&heavyRain&&cars.some(c=>!c.out&&!c.gone&&!c.finished&&c.tyre!=='wet');
-      if(lead.laps>=SC.endLaps+(dry?2:0)||(lead.laps>=SC.endLaps&&!dry)) endSC();
+      scUnlap(lead);
+      if(lead.laps>=scRestartLap()) endSC();
     }
   }
+  if(autoSC) autoSCCheck();
   // pioggia e previsioni
   if(state==='race'){
     if(SESSION&&SESSION.kind==='quali') leadProg=(SESSION.clock0+raceTime)/60*N;   // qualifiche: 1 minuto vale 1 giro
@@ -218,7 +228,8 @@ function update(dt){
       const now=a||b, heavy=(a?1:0)+act.length>=2;
       if(now!==raining){raining=now; showMsg(now?(b&&!a?'Inizia a piovere · '+unitTxt(tr.laps):'Inizia a piovere'):'Smette di piovere',2.2,true);
         if(now&&MAP.rain&&MAP.rain.scOnRain&&!SESSION&&!chequered) setTimeout(()=>deploySC({name:'pioggia'}),900);}   // regola della pista: con la pioggia entra la safety car
-      if(heavy!==heavyRain){heavyRain=heavy;
+      if(heavy!==heavyRain&&heavy&&SESSION&&SESSION.kind==='quali') qualiRedFlag();   // qualifiche: bandiera rossa
+      else if(heavy!==heavyRain){heavyRain=heavy;
         // seconda pioggia iniziata nello stesso giro della prima: entra la safety car e chi ha le gomme da asciutto può guidare fino al cambio gomme
         const lapOf=p=>Math.floor(p.start/N), starts=[a?rainPlan:null,...act].filter(Boolean).map(lapOf);
         const sameLap=starts.some((l,i)=>starts.indexOf(l)!==i);
@@ -389,7 +400,9 @@ function frame(t){
   const dt=Math.min(0.033,Math.max(0,(t-last)/1000)); last=t;
   // nel campionato, a gara finita per te, il resto del gruppo corre a velocità 4×
   // nelle sessioni a tempo senza di te (eliminato, ritirato o già rientrato) il tempo scorre 20×
+  // modalità veloce dietro la safety car (tasto K): 4×
   const ff=(state==='race'&&SESSION&&(!player||player.out||player.finished))?20
+    :(autoSC&&state==='race')?4
     :((CH||GP)&&endShown&&finLive&&state==='race'&&cars.some(c=>!c.finished&&!c.out&&!c.gone))?(GP?8:4):1;
   for(let i=0;i<ff;i++) update(dt);
   render(); audioFrame(); requestAnimationFrame(frame);
