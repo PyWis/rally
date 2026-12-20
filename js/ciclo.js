@@ -18,6 +18,10 @@ const fcLaps=f=>Math.max(1,Math.ceil((f.rainAt-leadProg)/N));
 function setText(el,v){if(el._v!==v){el.textContent=v;el._v=v;}}
 function updateHud(dt){
   if($('strat').hidden===!!player) $('strat').hidden=!player;
+  // pulsante touch della modalità veloce: solo con la safety car in pista
+  {const fb=$('fastBtn'), show=!!(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit);
+   if(fb.hidden===show) fb.hidden=!show;
+   if(show){ setText(fb,autoSC?'GUIDA TU':'VELOCE'); fb.classList.toggle('on',autoSC); fb.setAttribute('aria-pressed',autoSC?'true':'false'); }}
   if(!player){
     if(SESSION&&state==='race'){ setText(hud.trk,MAP.name+' · '+phaseLabel()+' · '+sessionClock()); boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=sessionBoardHTML();} }
     return;
@@ -75,7 +79,7 @@ function updateHud(dt){
   else if(heavyRain&&rainNeutral&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="sc">Safety car per doppia pioggia · rientra a montare le gomme da pioggia</span>';
   else if(heavyRain&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="red">Doppia pioggia: con gomme da asciutto non sterzi</span>';
   else if(SC&&passed&&!player.out&&!player.finished) stx='<span class="warn">'+passed[0].name+' ti ha passato · riprendi la posizione: '+Math.max(0,SC_GRACE-(raceTime-passed[1])).toFixed(1)+' s</span>';
-  else if(SC&&autoSC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · modalità veloce, guida il computer (K per riprendere)</span>';
+  else if(SC&&autoSC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · modalità veloce, guida il computer</span>';
   else if(SC&&player.unlap&&!player.out&&!player.finished) stx='<span class="sc">Safety car · sei doppiato: puoi sdoppiarti</span>';
   else if(SC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · niente sorpassi · K modalità veloce</span>';
   else if(player.flag&&!player.out) stx='<span class="warn"><i class="flag"></i>Rientra ai box</span>';

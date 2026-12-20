@@ -212,7 +212,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(KEYMAP[e.code]) input[KEYMAP[e.code]]=false;});
 addEventListener('blur',()=>{for(const k in input) input[k]=false;});
 addEventListener('pointerdown',audioInit);
-document.querySelectorAll('#touch button').forEach(b=>{
+document.querySelectorAll('#touch button[data-k]').forEach(b=>{
   const k=b.dataset.k;
   const on=e=>{e.preventDefault();input[k]=true;b.classList.add('on');try{b.setPointerCapture(e.pointerId);}catch(_){}};
   const off=()=>{input[k]=false;b.classList.remove('on');};
@@ -220,6 +220,9 @@ document.querySelectorAll('#touch button').forEach(b=>{
   b.addEventListener('pointercancel',off); b.addEventListener('lostpointercapture',off);
   b.addEventListener('contextmenu',e=>e.preventDefault());
 });
+// pulsante touch della modalità veloce (come il tasto K)
+$('fastBtn').addEventListener('pointerdown',e=>{ e.preventDefault(); audioInit(); toggleAutoSC(); });
+$('fastBtn').addEventListener('contextmenu',e=>e.preventDefault());
 document.querySelectorAll('#pitPanel button').forEach(b=>b.addEventListener('pointerdown',e=>{
   e.preventDefault(); pitPick(b.dataset.tyre||b.dataset.pp);
 }));
