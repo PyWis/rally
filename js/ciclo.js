@@ -218,7 +218,8 @@ function update(dt){
       const now=a||b, heavy=(a?1:0)+act.length>=2;
       if(now!==raining){raining=now; showMsg(now?(b&&!a?'Inizia a piovere · '+unitTxt(tr.laps):'Inizia a piovere'):'Smette di piovere',2.2,true);
         if(now&&MAP.rain&&MAP.rain.scOnRain&&!SESSION&&!chequered) setTimeout(()=>deploySC({name:'pioggia'}),900);}   // regola della pista: con la pioggia entra la safety car
-      if(heavy!==heavyRain){heavyRain=heavy;
+      if(heavy!==heavyRain&&heavy&&SESSION&&SESSION.kind==='quali') qualiRedFlag();   // qualifiche: bandiera rossa
+      else if(heavy!==heavyRain){heavyRain=heavy;
         // seconda pioggia iniziata nello stesso giro della prima: entra la safety car e chi ha le gomme da asciutto può guidare fino al cambio gomme
         const lapOf=p=>Math.floor(p.start/N), starts=[a?rainPlan:null,...act].filter(Boolean).map(lapOf);
         const sameLap=starts.some((l,i)=>starts.indexOf(l)!==i);
