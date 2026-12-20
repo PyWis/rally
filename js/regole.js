@@ -279,18 +279,75 @@ function deploySC(z,laps){
   if(MAP.noSC){ redFlag(z); return; }   // regola della pista: niente safety car, ogni neutralizzazione è bandiera rossa
   const lead=ORDER.find(c=>!c.out&&!c.gone)||ORDER[0];
   if(!lead) return;
-  SC={s:carS(lead)+320, endLaps:lead.laps+(laps||2)};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
-  showMsg('Safety car in pista · '+z.name,2.8,true);
+  // nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, la safety car accompagna le auto al traguardo e rientra subito
+  const short=lead.laps===gridLap||lead.laps===scEndLap;
+  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
+  showMsg('Safety car in pista · '+z.name+(short?' · rientra al traguardo':''),2.8,true);
 }
 function endSC(){
+  const lead=ORDER.find(c=>!c.out&&!c.gone); scEndLap=lead?lead.laps:-1;
+  for(const c of cars) c.unlap=false;
   SC=null; rainNeutral=false; for(const c of cars) if(c.hold){c.hold=false;c.gone=true;}
   if(scOver){ scFinal=true; showMsg('Safety car rientra: ultimo giro, bandiera verde',2.6,true); return; }
   showMsg('Safety car rientra: bandiera verde',2.2,true);
 }
+// auto in fila dietro la safety car: una volta allineate, le doppiate possono accelerare per sdoppiarsi
+const scLive=c=>!c.out&&!c.gone&&!c.finished&&!c.pit&&!c.hold;
+const progOf=c=>c.laps*N+c.progress;
+function scUnlap(lead){
+  if(!SC.aligned){
+    const q=cars.filter(scLive).map(c=>((SC.s-carS(c))%L+L)%L).sort((a,b)=>a-b);   // distanza dietro la safety car
+    if(!q.length||q[0]>400) return;
+    for(let i=1;i<q.length;i++) if(q[i]-q[i-1]>SC_GAP+90) return;
+    SC.aligned=true;
+    const lp=progOf(lead); let any=false;
+    for(const c of cars) if(scLive(c)&&progOf(c)<lp-N){ c.unlap=true; any=true; }
+    if(any) showMsg(player&&player.unlap?'Auto allineate: sei doppiato, puoi sdoppiarti':'Auto allineate: le doppiate possono sdoppiarsi',2.4,true);
+    return;
+  }
+  // sdoppiata: ha superato il primo e si è rimessa in fondo alla fila
+  for(const c of cars){
+    if(!c.unlap) continue;
+    if(c.out||c.gone||c.finished){ c.unlap=false; continue; }
+    if(progOf(c)<progOf(lead)-N) continue;
+    let ahead=null; for(let k=c.pos-2;k>=0;k--){ const o=ORDER[k]; if(scLive(o)&&!o.unlap){ ahead=o; break; } }
+    const g=ahead?relS(carS(ahead)-carS(c)):0;
+    if(!ahead||(g>0&&g<SC_GAP+60)){ c.unlap=false; if(c===player) showMsg('Ti sei sdoppiato: resta in fila',1.8,true); }
+  }
+}
+// modalità veloce (tasto K): il computer guida la tua auto dietro la safety car, fino all’ultima curva prima della ripartenza
+let lastCurve={id:null,d:0};
+function handBackD(){   // distanza dal traguardo a cui si riprende il controllo: un po’ prima dell’ultima curva
+  if(lastCurve.id===MAP.id) return lastCurve.d;
+  const isC=j=>VS[j]<0.85*VMAX;
+  let d=0, j=(F-1+N)%N, k=0;
+  for(;k<N&&!isC(j);k++){ d+=SEG[j]; j=(j-1+N)%N; }      // all’indietro dal traguardo fino all’uscita dell’ultima curva
+  for(;k<N&&isC(j);k++){ d+=SEG[j]; j=(j-1+N)%N; }       // poi fino al suo ingresso
+  lastCurve={id:MAP.id,d:k>=N?600:d+250};
+  return lastCurve.d;
+}
+function autoSCDone(){   // la safety car rientra a questo traguardo e sei già alle porte dell’ultima curva
+  const lead=ORDER.find(c=>!c.out&&!c.gone);
+  if(!lead||lead.laps+1<scRestartLap()) return false;
+  const dF=((S[F]-carS(player))%L+L)%L;
+  return player.progress>0&&dF<=handBackD();   // progress>0: già passata la linea (in partenza dalla griglia si è dietro)
+}
+function toggleAutoSC(){
+  if(autoSC){ autoSC=false; showMsg('Guida manuale',1.4,true); return; }
+  if(!SC||state!=='race'||!player||player.out||player.finished||player.pit) return;
+  if(autoSCDone()){ showMsg('Ripartenza vicina: guida tu',1.6,true); return; }
+  autoSC=true; for(const k in input) input[k]=false;
+  showMsg('Modalità veloce: guida il computer fino all’ultima curva',2,true);
+}
+function autoSCCheck(){
+  if(!autoSC) return;
+  if(!SC||!player||player.out||player.finished||state==='redflag'){ autoSC=false; if(!SC&&player&&!player.out&&!player.finished) showMsg('Safety car rientrata: guida tu',2,true); return; }
+  if(state==='race'&&autoSCDone()){ autoSC=false; for(const k in input) input[k]=false; showMsg('Ultima curva: tocca a te, si riparte!',2.2,true); }
+}
 function redFlag(z){
   if(state==='pause'){setTimeout(()=>redFlag(z),500);return;}
   if(state!=='race'||chequered) return;
-  SC=null; state='redflag'; redT=8; redReason='';   // il tempo per scegliere le gomme al pannello dei box
+  SC=null; autoSC=false; for(const c of cars) c.unlap=false; state='redflag'; redT=8; redReason='';   // il tempo per scegliere le gomme al pannello dei box
   if(player) player.rfChoice=player.tyre;
   showMsg('Bandiera rossa · '+z.name+' · scegli le gomme',3.5,true);
 }
@@ -306,6 +363,7 @@ function flood(){
 function restartFromGrid(){
   for(const c of cars) if(c.out){c.hold=false;c.gone=true;}
   const order=standings().filter(c=>!c.out&&!c.gone&&!c.finished);
+  gridLap=order.length?order[0].laps:0;   // si riparte dalla griglia: il giro che comincia conta come primo giro
   order.forEach((c,slot)=>{
     placeGrid(c,slot);
     Object.assign(c,{vx:0,vy:0,steer:0,pit:null,sink:0,blink:0,prevRear:null,wrongT:0,stuckT:0,reverseT:0,stuckCount:0,lapStart:raceTime,standing:true});
@@ -329,12 +387,33 @@ function restartFromGrid(){
   state='countdown'; countdown=3;
   if(player&&!player.out) {cam.x=player.x; cam.y=player.y;}
 }
+// sotto safety car: un’auto sotto i 70 km/h può essere superata da chiunque
+const SC_SLOW=70/KMH;
+const scSlow=(c,w=1)=>c.slowAt!=null&&raceTime-c.slowAt<w;   // w: da quanti secondi al massimo era sotto i 70 km/h
+// sotto safety car si può superare un’auto lenta; le doppiate che si sdoppiano passano tutti
+const scPassOk=(a,b,w)=>scSlow(b,w)||!!a.unlap||!!b.unlap;
+// giro del primo al cui traguardo rientra la safety car (con le gomme da asciutto nella doppia pioggia resta fuori 2 giri in più)
+function scEndAt(){
+  const dry=SC.rain&&heavyRain&&cars.some(c=>!c.out&&!c.gone&&!c.finished&&c.tyre!=='wet');
+  return SC.endLaps+(dry?2:0);
+}
+// la safety car aspetta che le doppiate abbiano finito di sdoppiarsi (non quando rientra subito), al massimo un giro in più
+const scWaitUnlap=()=>!SC.short&&cars.some(c=>c.unlap&&!c.out&&!c.gone&&!c.finished);
+const scRestartLap=()=>scEndAt()+(scWaitUnlap()?1:0);
 function scCap(c){
   if(!SC||c.finished||c.pit||c.out) return Infinity;
+  if(c.unlap) return Infinity;   // doppiata che si sdoppia: velocità libera
   const sC=carS(c); let cap=430;
   const gSC=relS(SC.s-sC); if(gSC>0&&gSC<170) cap=Math.min(cap,SC_SPEED);
-  const ahead=ORDER[c.pos-2];
-  if(ahead&&!ahead.out&&!ahead.gone&&!ahead.pit){
+  // l’auto davanti in pista con cui tenere la fila (anche se doppiata): si saltano quelle lente, che si possono superare
+  // (in guida automatica la tua auto resta comunque in fila), e quelle che si sdoppiano
+  let ahead=null, gMin=SC_GAP+60;
+  for(const o of cars){
+    if(o===c||o.out||o.gone||o.pit||o.finished||o.unlap) continue;
+    if(scSlow(o)&&!(c===player&&autoSC)) continue;
+    const g=relS(carS(o)-sC); if(g>0&&g<gMin){ gMin=g; ahead=o; }
+  }
+  if(ahead){
     const g=relS(carS(ahead)-sC);
     // almeno una vettura di spazio: si rallenta sotto SC_GAP_MIN, si tiene il passo fino a SC_GAP, oltre si recupera piano
     if(g>0&&g<SC_GAP+60){ const va=Math.hypot(ahead.vx,ahead.vy);
