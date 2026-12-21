@@ -187,7 +187,7 @@ function update(dt){
     if(ghostRec.length>3*20*600) ghostRec.length=0;
   }
 
-  // safety car: chi va sotto i 70 km/h si può superare
+  // safety car: chi va sotto i 30 km/h si può superare
   if(SC&&state==='race') for(const c of cars) if(!c.pit&&!c.out&&!c.gone&&Math.hypot(c.vx,c.vy)<SC_SLOW) c.slowAt=raceTime;
   // sorpasso in regime di safety car: bandiera bianca e nera e stop ai box obbligatorio
   if(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit&&!player.penalty){
@@ -199,7 +199,7 @@ function update(dt){
       for(const c of scAhead) if(!ahead.has(c)&&live(c)){
         const t=scPassed.get(c); scPassed.delete(c);
         if(t!=null&&raceTime-t<=SC_GRACE){ showMsg('Posizione su '+c.name+' recuperata: nessuna penalità',1.8,true); continue; }
-        if(scPassOk(player,c,3)){ if(scSlow(c,3)) showMsg(c.name+' sotto i 70 km/h: sorpasso consentito',1.8,true); continue; }
+        if(scPassOk(player,c,3)){ if(scSlow(c,3)) showMsg(c.name+' sotto i 30 km/h: sorpasso consentito',1.8,true); continue; }
         stopGo(player,'sorpasso con la safety car'); break;
       }
     }

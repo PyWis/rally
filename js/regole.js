@@ -387,9 +387,9 @@ function restartFromGrid(){
   state='countdown'; countdown=3;
   if(player&&!player.out) {cam.x=player.x; cam.y=player.y;}
 }
-// sotto safety car: un’auto sotto i 70 km/h può essere superata da chiunque
-const SC_SLOW=70/KMH;
-const scSlow=(c,w=1)=>c.slowAt!=null&&raceTime-c.slowAt<w;   // w: da quanti secondi al massimo era sotto i 70 km/h
+// sotto safety car: un’auto sotto i 30 km/h può essere superata da chiunque
+const SC_SLOW=30/KMH;
+const scSlow=(c,w=1)=>c.slowAt!=null&&raceTime-c.slowAt<w;   // w: da quanti secondi al massimo era sotto i 30 km/h
 // sotto safety car si può superare un’auto lenta; le doppiate che si sdoppiano passano tutti
 const scPassOk=(a,b,w)=>scSlow(b,w)||!!a.unlap||!!b.unlap;
 // giro del primo al cui traguardo rientra la safety car (con le gomme da asciutto nella doppia pioggia resta fuori 2 giri in più)
