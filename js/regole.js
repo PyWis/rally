@@ -281,7 +281,7 @@ function deploySC(z,laps){
   if(!lead) return;
   // nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, la safety car accompagna le auto al traguardo e rientra subito
   const short=lead.laps===gridLap||lead.laps===scEndLap;
-  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
+  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
   showMsg('Safety car in pista · '+z.name+(short?' · rientra al traguardo':''),2.8,true);
 }
 function endSC(){
@@ -387,11 +387,14 @@ function restartFromGrid(){
   state='countdown'; countdown=3;
   if(player&&!player.out) {cam.x=player.x; cam.y=player.y;}
 }
-// sotto safety car: un’auto sotto i 70 km/h può essere superata da chiunque
-const SC_SLOW=70/KMH;
-const scSlow=(c,w=1)=>c.slowAt!=null&&raceTime-c.slowAt<w;   // w: da quanti secondi al massimo era sotto i 70 km/h
+// sotto safety car: un’auto sotto i 30 km/h può essere superata da chiunque
+const SC_SLOW=30/KMH;
+const scSlow=(c,w=1)=>c.slowAt!=null&&raceTime-c.slowAt<w;   // w: da quanti secondi al massimo era sotto i 30 km/h
 // sotto safety car si può superare un’auto lenta; le doppiate che si sdoppiano passano tutti
-const scPassOk=(a,b,w)=>scSlow(b,w)||!!a.unlap||!!b.unlap;
+// nei primi 3 secondi dopo l’ingresso della safety car si rallenta, ma il sorpasso è ancora consentito
+const SC_FREE=3;
+const scFree=()=>!!SC&&raceTime-SC.t0<SC_FREE;
+const scPassOk=(a,b,w)=>scFree()||scSlow(b,w)||!!a.unlap||!!b.unlap;
 // giro del primo al cui traguardo rientra la safety car (con le gomme da asciutto nella doppia pioggia resta fuori 2 giri in più)
 function scEndAt(){
   const dry=SC.rain&&heavyRain&&cars.some(c=>!c.out&&!c.gone&&!c.finished&&c.tyre!=='wet');
