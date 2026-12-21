@@ -81,6 +81,7 @@ function updateHud(dt){
   else if(SC&&passed&&!player.out&&!player.finished) stx='<span class="warn">'+passed[0].name+' ti ha passato · riprendi la posizione: '+Math.max(0,SC_GRACE-(raceTime-passed[1])).toFixed(1)+' s</span>';
   else if(SC&&autoSC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · modalità veloce, guida il computer</span>';
   else if(SC&&player.unlap&&!player.out&&!player.finished) stx='<span class="sc">Safety car · sei doppiato: puoi sdoppiarti</span>';
+  else if(SC&&scFree()&&!player.out&&!player.finished) stx='<span class="sc">Safety car · sorpassi consentiti ancora '+Math.max(0,SC_FREE-(raceTime-SC.t0)).toFixed(1)+' s</span>';
   else if(SC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · niente sorpassi · K modalità veloce</span>';
   else if(player.flag&&!player.out) stx='<span class="warn"><i class="flag"></i>Rientra ai box</span>';
   else if(SESSION&&state==='race'&&!player.finished) stx=sessionStatus(st);
@@ -193,7 +194,7 @@ function update(dt){
   if(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit&&!player.penalty){
     const ahead=new Set(cars.filter(c=>c!==player&&score(c)>score(player)));
     const live=c=>!c.pit&&!c.out&&!c.gone&&!c.finished;
-    if(scAhead){
+    if(scAhead&&!scFree()){   // nei primi 3 secondi si può ancora superare: si riparte dall’ordine di quel momento
       // ti ha passato un’auto: hai 3 secondi per riprenderti la posizione senza penalità
       for(const c of ahead) if(!scAhead.has(c)&&live(c)&&!scPassOk(c,player,3)){ scPassed.set(c,raceTime); showMsg(c.name+' ti ha superato: riprendi la posizione entro '+SC_GRACE+' s',2.2,true); }
       for(const c of scAhead) if(!ahead.has(c)&&live(c)){
