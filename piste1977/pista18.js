@@ -21,7 +21,9 @@ RallyPiste.add({
   ground(w,api){
     const R=api.R;
     for(let i=0;i<260;i++){ const x=R()*api.W, y=R()*R()*1500, r=40+R()*140;
-      w.fillStyle='rgba(245,248,250,'+(0.35+0.4*(1-y/1500)).toFixed(2)+')'; w.beginPath(); w.ellipse(x,y,r*1.4,r,R()*3,0,Math.PI*2); w.fill(); }
+      const a=0.35+0.4*(1-y/1500); w.save(); w.translate(x,y); w.rotate(R()*3); w.scale(1.6,1.15);   // chiazze di neve dai bordi sfumati
+      const g=w.createRadialGradient(0,0,0,0,0,r); g.addColorStop(0,'rgba(245,248,250,'+a.toFixed(2)+')'); g.addColorStop(0.65,'rgba(245,248,250,'+(a*0.8).toFixed(2)+')'); g.addColorStop(1,'rgba(245,248,250,0)');
+      w.fillStyle=g; w.beginPath(); w.arc(0,0,r,0,Math.PI*2); w.fill(); w.restore(); }
     for(let i=0;i<700;i++){ w.fillStyle='rgba(140,135,125,.45)'; w.beginPath(); w.arc(R()*api.W,R()*api.H,4+R()*10,0,Math.PI*2); w.fill(); }
   },
   // rifugio alpino e cartello del trampolino

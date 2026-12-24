@@ -81,7 +81,7 @@ const trackBtns=MAPS.map((m,k)=>{
 {const box=$('sws');
   COLORS.forEach((col,k)=>{const b=document.createElement('button'); b.className='sw'; b.type='button';
     b.setAttribute('aria-label',col.full+' ('+col.name+')'); b.title=col.full; b.setAttribute('aria-pressed',k===0?'true':'false');
-    const img=document.createElement('img'); img.alt=''; img.src=SPRITES[k][24].toDataURL(); b.appendChild(img);
+    const img=document.createElement('img'); img.alt=''; img.src=carIcon(SPRITES[k]).toDataURL(); b.appendChild(img);
     b.addEventListener('click',()=>{colorSel=k; $('colName').textContent=col.name;
       box.querySelectorAll('.sw').forEach(o=>o.setAttribute('aria-pressed',o===b?'true':'false'));});
     box.appendChild(b);});}

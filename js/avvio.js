@@ -8,7 +8,7 @@
 window.RallyPiste={MIN:12,MAX:99,list:[],elenco:null,all:null,add(m){this.list.push(m);}};
 (() => {
 // file del gioco, nell’ordine in cui vanno eseguiti (condividono le variabili globali)
-const GAME=['base','mondo','audio','gara','menu','regole','pilota','campionato','ciclo'].map(n=>'js/'+n+'.js');
+const GAME=['base','grafica','mondo','audio','gara','menu','regole','pilota','campionato','ciclo'].map(n=>'js/'+n+'.js');
 const load=src=>new Promise(ok=>{const el=document.createElement('script'); el.src=src;
   el.onload=()=>ok(true); el.onerror=()=>{el.remove(); ok(false);}; document.head.appendChild(el);});
 const valid=m=>m&&m.id&&Array.isArray(m.waypoints)&&m.waypoints.length>3;

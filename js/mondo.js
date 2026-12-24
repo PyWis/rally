@@ -19,26 +19,10 @@ const COLORS=[
 for(const ch of [SAVE.champ,SAVE.fia]) if(ch&&ch.roster) for(const r of ch.roster){
   const m=String(r.name||'').match(/ (\d+)$/); if(COLORS[r.team]) r.name=COLORS[r.team].name+(m?m[1]:'');
 }
-const DIRS=32, SPR=32;
-function drawCar(g,c){
-  g.fillStyle='#111'; for(const [x,y] of [[-12,-10],[12,-10],[-12,10],[12,10]]) g.fillRect(x-5,y-3,10,6);
-  g.fillStyle=c.body; g.beginPath(); g.roundRect(-20,-10,40,20,5); g.fill();
-  if(c.stripe){ g.fillStyle=c.stripe; if(c.single) g.fillRect(-20,-2,40,4); else {g.fillRect(-20,-5,40,3); g.fillRect(-20,2,40,3);} }
-  g.fillStyle=c.roof; g.fillRect(-9,-8,11,16);
-  g.fillStyle='#f4f4f0'; g.beginPath(); g.arc(-3.5,0,4,0,Math.PI*2); g.fill();
-  g.fillStyle='#1b2733'; g.fillRect(2,-8,6,16); g.fillRect(-12,-7,3,14);
-  g.fillStyle='#fff6a0'; g.fillRect(17,-8,3,4); g.fillRect(17,4,3,4);
-  g.fillStyle='#222'; g.fillRect(-22,-10,3,20);
-}
-function makeSprites(col){
-  const arr=[];
-  for(let d=0;d<DIRS;d++){const c=document.createElement('canvas');c.width=c.height=SPR;const g=c.getContext('2d');
-    g.translate(SPR/2,SPR/2);g.rotate(d/DIRS*Math.PI*2);g.scale(RES,RES);drawCar(g,col);arr.push(c);}
-  return arr;
-}
-const SC_SPR=makeSprites({body:'#f4f4f0',roof:'#f2c320',stripe:'#1b1b1b'});
-const GHOST_SPR=makeSprites({body:'#9fe6ff',roof:'#5cc4ec',stripe:'#ffffff',single:true});
-const SPRITES=COLORS.map(makeSprites);
+const DIRS=32;   // direzioni registrate nel fantasma del giro migliore
+const SC_SPR=makeSprite({body:'#f4f4f0',roof:'#f2c320',stripe:'#1b1b1b'});
+const GHOST_SPR=makeSprite({body:'#9fe6ff',roof:'#5cc4ec',stripe:'#ffffff',single:true});
+const SPRITES=COLORS.map(makeSprite);
 const dirOf=a=>((Math.round(a/(Math.PI*2)*DIRS)%DIRS)+DIRS)%DIRS;
 
 // ================= mondo =================
@@ -50,7 +34,7 @@ function resetWorld(){ w.save(); w.setTransform(1,0,0,1,0,0); w.drawImage(cleanW
 
 function loadTrack(m){
   MAP=m; TH=m.colors; R=rng(m.seed);
-  {const ws=m.world||[6400,4800], wr=m.worldRes||0.5;
+  {const ws=m.world||[6400,4800], wr=(m.worldRes||0.5)*QRES;
     if(ws[0]!==W||ws[1]!==H||wr!==WRES){
       W=ws[0]; H=ws[1]; WRES=wr; MS=MW/W;
       wc.width=Math.round(W*WRES); wc.height=Math.round(H*WRES); cleanWorld.width=wc.width; cleanWorld.height=wc.height;
@@ -191,7 +175,7 @@ function loadTrack(m){
       for(let gx=Math.max(0,Math.floor((b.x-b.w/2)/CELL));gx<=Math.min(GW-1,Math.floor((b.x+b.w/2)/CELL));gx++){const k=gy*GW+gx;(grid[k]||(grid[k]=[])).push(o);}
   }
   ZONES=(m.zones||[]).map(([name,x,y])=>{const n=nearestSeg(x,y,0,N-1),p=T[n.i];return {name,x:p.x,y:p.y,r:320};});
-  drawWorld();
+  drawWorld(); makeGlints();
   cleanCtx.clearRect(0,0,cleanWorld.width,cleanWorld.height); cleanCtx.drawImage(wc,0,0);
   drawMiniBg();
   cars=[]; player=null; SC=null; particles.length=0; ORDER=[];
@@ -208,16 +192,17 @@ function drawWorld(){
     w.fillStyle=wa; w.fillRect(0,0,W,H);
     for(let i=0;i<6000*AK;i++){const x=R()*W,y=R()*H; if(inLand(x,y,90)) continue; w.fillStyle=R()<0.6?wb:wcol; w.fillRect(x,y,16,4);}
     const ell=(l,m,c)=>{w.fillStyle=c; w.beginPath(); w.ellipse(l.x,l.y,l.rx+m,l.ry+m,0,0,Math.PI*2); w.fill();};
-    for(const l of LAND) ell(l,70,wb);
-    for(const l of LAND) ell(l,26,wcol);
-    for(const l of LAND) ell(l,0,TH.sand);
+    for(const [m,a] of [[150,.35],[105,.5],[70,.8]]) for(const l of LAND) ell(l,m,alphaOf(wb,a));
+    for(const l of LAND) ell(l,34,wcol);
+    for(const l of LAND) ell(l,12,lighter(wcol,.55));   // schiuma sulla riva
+    for(const l of LAND) ell(l,0,darker(TH.sand,.14));
+    for(const l of LAND) ell(l,-14,TH.sand);
     for(let i=0;i<3000*AK;i++){const x=R()*W,y=R()*H; if(!inLand(x,y,-6)||inGrass(x,y,-6)) continue; w.fillStyle=R()<0.5?'rgba(255,255,255,.35)':'rgba(150,120,70,.25)'; w.fillRect(x,y,5,5);}
     landClip=new Path2D(); for(const l of LAND){const b=l.beach||110; landClip.moveTo(l.x+l.rx-b,l.y); landClip.ellipse(l.x,l.y,l.rx-b,l.ry-b,0,0,Math.PI*2);}
     w.save(); w.clip(landClip);
   }
   w.fillStyle=TH.grass; w.fillRect(0,0,W,H);
-  for(let i=0;i<28000*AK;i++){const s=6+R()*12;w.fillStyle=greens[(R()*greens.length)|0];w.fillRect(R()*W,R()*H,s,s*(0.5+R()));}
-  for(let i=0;i<2000*AK;i++){w.fillStyle=R()<0.5?TH.flowers[0]:TH.flowers[1];w.fillRect(R()*W,R()*H,4,4);}
+  drawGround(greens,AK);
   if(landClip) w.restore();
   // disegni sotto la pista, definiti nel file della pista (es. la griglia di Matrix)
   if(typeof MAP.ground==='function'){ w.save(); try{ MAP.ground(w,{R,colors:TH,map:MAP,W,H}); }catch(err){ console.error('Pista '+MAP.id+': errore in ground()',err); } w.restore(); }
@@ -229,7 +214,12 @@ function drawWorld(){
   for(const l of LAKES){
     const bch=l.beach||26;
     const ell=(rx,ry,c)=>{w.fillStyle=c;w.beginPath();w.ellipse(l.x,l.y,rx,ry,0,0,Math.PI*2);w.fill();};
-    ell(l.rx+bch,l.ry+bch*0.85,TH.sand); ell(l.rx,l.ry,wa); ell(l.rx*0.7,l.ry*0.6,wb);
+    ell(l.rx+bch+8,l.ry+bch*0.85+8,alphaOf(darker(TH.sand,.3),.4)); ell(l.rx+bch,l.ry+bch*0.85,TH.sand); ell(l.rx+7,l.ry+7,darker(TH.sand,.2));
+    if(l.frozen||MAP.lava){ ell(l.rx,l.ry,wa); ell(l.rx*0.7,l.ry*0.6,wb); }
+    else {   // riva chiara, fondo più scuro verso il centro
+      ell(l.rx,l.ry,lighter(wcol,.35)); ell(l.rx-5,l.ry-5,mix(wb,wcol,.55));
+      const deep=darker(wa,.18); for(let k=0;k<9;k++){ const f=k/8, q=0.95-0.62*f; ell(l.rx*q,l.ry*q,mix(mix(wb,wcol,.3),deep,f)); }
+    }
     if(l.frozen){ w.strokeStyle='rgba(255,255,255,.7)'; w.lineWidth=3;
       for(let k=0;k<14;k++){let x=l.x+(R()*2-1)*l.rx*0.6,y=l.y+(R()*2-1)*l.ry*0.6; w.beginPath(); w.moveTo(x,y);
         for(let j=0;j<4;j++){x+=(R()*2-1)*70; y+=(R()*2-1)*50; w.lineTo(x,y);} w.stroke();} }
@@ -238,8 +228,10 @@ function drawWorld(){
   if(RIVER.length>1){
     const rp=new Path2D(); rp.moveTo(RIVER[0][0],RIVER[0][1]); for(const p of RIVER) rp.lineTo(p[0],p[1]);
     w.strokeStyle=TH.sand; w.lineWidth=RIVER_HALF*2+26; w.stroke(rp);
-    w.strokeStyle=wa; w.lineWidth=RIVER_HALF*2; w.stroke(rp);
-    w.strokeStyle=wb; w.lineWidth=RIVER_HALF; w.stroke(rp);
+    w.strokeStyle=darker(TH.sand,.22); w.lineWidth=RIVER_HALF*2+10; w.stroke(rp);
+    if(MAP.lava){ w.strokeStyle=wa; w.lineWidth=RIVER_HALF*2; w.stroke(rp); w.strokeStyle=wb; w.lineWidth=RIVER_HALF; w.stroke(rp); }
+    else { w.strokeStyle=mix(wb,wcol,.55); w.lineWidth=RIVER_HALF*2; w.stroke(rp);
+      for(let k=0;k<6;k++){ w.strokeStyle=mix(wb,darker(wa,.12),k/5); w.lineWidth=RIVER_HALF*(1.8-k*0.24); w.stroke(rp); } }
   }
   w.fillStyle=wcol;
   for(let i=0;i<4000*AK;i++){const x=R()*W,y=R()*H; if((inLake(x,y,-60)&&!LAKES.some(l=>l.frozen))||distPoly(x,y,RIVER)<RIVER_HALF-10) w.fillRect(x,y,12,4);}
@@ -248,37 +240,46 @@ function drawWorld(){
   const uniform=WD.every(v=>v===WD[0]);
   const band=(extra,color,dash)=>{
     w.strokeStyle=color; if(dash) w.setLineDash(dash);
-    if(uniform){ w.lineWidth=2*WD[0]+extra; w.stroke(tp); }
+    if(uniform){ w.lineCap=dash?'butt':'round'; w.lineWidth=2*WD[0]+extra; w.stroke(tp); w.lineCap='round'; }
     else{ w.lineCap=dash?'butt':'round';
       for(let i=0;i<N;i++){if(HID[i]) continue; const a=T[i],b=T[(i+1)%N]; w.lineWidth=2*WD[i]+extra; if(dash) w.lineDashOffset=S[i];
         w.beginPath(); w.moveTo(a.x,a.y); w.lineTo(b.x,b.y); w.stroke();}
       w.lineCap='round'; }
     w.setLineDash([]); w.lineDashOffset=0;
   };
+  if(!MAP.walls) for(let i=0;i<6500*LK;i++){const k=(R()*N)|0,p=T[k]; if(HID[k]) continue; const o=(R()<0.5?-1:1)*(WD[k]+22+R()*5), s=R()*SEG[k], r=2+R()*3.5;   // bordo irregolare della terra
+    w.fillStyle=TH.dirt[(R()*3)|0]; w.beginPath(); w.arc(p.x+p.nx*o+p.tx*s,p.y+p.ny*o+p.ty*s,r,0,Math.PI*2); w.fill();}
   band(52,TH.dirt[0]);
-  for(let i=0;i<6000*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()<0.5?-1:1)*(WD[k]+12+R()*14); if(HID[k]) continue;
-    w.fillStyle=R()<0.5?TH.dirt[1]:TH.dirt[2]; w.fillRect(p.x+p.nx*o,p.y+p.ny*o,5,5);}
+  for(let i=0;i<6000*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()<0.5?-1:1)*(WD[k]+12+R()*12),s=R()*SEG[k],q=2+R()*3; if(HID[k]) continue;
+    w.fillStyle=R()<0.5?TH.dirt[1]:TH.dirt[2]; w.fillRect(p.x+p.nx*o+p.tx*s,p.y+p.ny*o+p.ty*s,q,q);}
   const kerb=TH.kerb||['#f2f2ee','#d8312c'], road=TH.road||'#4d5258';   // colori facoltativi di cordoli e asfalto
+  band(25,darker(TH.dirt[1],.35));
   band(20,kerb[0]);
   band(20,kerb[1],[22,22]);
   const onBridge=T.map((p,i)=>!HID[i]&&(distPoly(p.x,p.y,RIVER)<72||(LAND.length>0&&!inLand(p.x,p.y,-30))));   // ponti su fiume e sul mare
   w.lineCap='butt';
   for(let i=0;i<N;i++){ if(!onBridge[i]) continue; const a=T[i],b=T[(i+1)%N];
-    w.strokeStyle='#8a8178'; w.lineWidth=2*WD[i]+58; w.beginPath(); w.moveTo(a.x,a.y); w.lineTo(b.x,b.y); w.stroke(); }
+    const ha=WD[i]+29, hb=WD[(i+1)%N]+29, q=1.5;   // quadrilatero tra i due bordi: niente fessure all’esterno delle curve
+    w.fillStyle='#8a8178'; w.beginPath(); w.moveTo(a.x+a.nx*ha-a.tx*q,a.y+a.ny*ha-a.ty*q); w.lineTo(b.x+b.nx*hb+b.tx*q,b.y+b.ny*hb+b.ty*q);
+    w.lineTo(b.x-b.nx*hb+b.tx*q,b.y-b.ny*hb+b.ty*q); w.lineTo(a.x-a.nx*ha-a.tx*q,a.y-a.ny*ha-a.ty*q); w.closePath(); w.fill(); }
   w.lineCap='round';
-  band(0,road);
-  const asph=TH.road?['#161d1e','#222a2b','#283133','#141a1b']:['#454a50','#565b62','#5d6268','#42464b'];
-  for(let i=0;i<40000*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()*2-1)*WD[k]*0.95,s=R()*8; if(HID[k]) continue;
-    w.fillStyle=asph[(R()*4)|0]; w.fillRect(p.x+p.nx*o+p.tx*s,p.y+p.ny*o+p.ty*s,4,4);}
-  if(MAP.ice) for(let i=0;i<26000*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()*2-1)*WD[k],s=R()*8; if(HID[k]) continue;   // brina sull’asfalto
+  band(0,darker(road,.22)); band(-5,road);
+  band(-9,mix(road,'#f0eee2',.72)); band(-16,road);   // riga bianca ai bordi
+  const asph=[darker(road,.16),darker(road,.08),lighter(road,.07),lighter(road,.13)];
+  for(let i=0;i<150*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()*2-1)*WD[k]*0.6; if(HID[k]) continue;   // rappezzi e chiazze larghe
+    w.fillStyle=alphaOf(R()<0.6?darker(road,.3):lighter(road,.2),.13); w.beginPath(); w.ellipse(p.x+p.nx*o,p.y+p.ny*o,40+R()*70,10+R()*18,Math.atan2(p.ty,p.tx),0,Math.PI*2); w.fill();}
+  for(let i=0;i<60000*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()*2-1)*(WD[k]-10),s=R()*SEG[k],q=1.6+R()*2; if(HID[k]) continue;
+    w.fillStyle=asph[(R()*4)|0]; w.fillRect(p.x+p.nx*o+p.tx*s,p.y+p.ny*o+p.ty*s,q,q);}
+  drawRubber(road);
+  if(MAP.ice) for(let i=0;i<26000*LK;i++){const k=(R()*N)|0,p=T[k],o=(R()*2-1)*WD[k],s=R()*SEG[k]; if(HID[k]) continue;   // brina sull’asfalto
     w.fillStyle=R()<0.6?'rgba(225,238,246,.55)':'rgba(190,215,232,.45)'; w.fillRect(p.x+p.nx*o+p.tx*s,p.y+p.ny*o+p.ty*s,5,3);}
   // corsia box
   const pitP=new Path2D(); PIT_PTS.forEach((p,i)=>i?pitP.lineTo(p[0],p[1]):pitP.moveTo(p[0],p[1]));
   const pitMid=new Path2D(); for(let s=PIT.sB;s<=PIT.sC;s+=15){const p=pitPos(s); s===PIT.sB?pitMid.moveTo(p.x,p.y):pitMid.lineTo(p.x,p.y);}
   w.lineCap='butt'; w.strokeStyle='#e8e6d8'; w.lineWidth=PIT_HALF*2+8; w.stroke(pitMid);
   w.lineCap='round'; w.strokeStyle=road; w.lineWidth=PIT_HALF*2; w.stroke(pitP);
-  for(let i=0;i<5000;i++){const s=PIT.sA+R()*(PIT.sD-PIT.sA),p=pointAt(s,pitOff(s)+(R()*2-1)*30);
-    w.fillStyle=asph[(R()*4)|0]; w.fillRect(p.x,p.y,4,4);}
+  for(let i=0;i<7000;i++){const s=PIT.sA+R()*(PIT.sD-PIT.sA),p=pointAt(s,pitOff(s)+(R()*2-1)*30);
+    w.fillStyle=asph[(R()*4)|0]; w.fillRect(p.x,p.y,2.6,2.6);}
   for(let s=PIT.sB+30;s<=PIT.sC-30;s+=12){const p=pointAt(s,-(HALF+51));
     w.fillStyle='#2b2b2b'; w.fillRect(p.x-6,p.y-6,12,12); w.fillStyle=Math.round(s/12)%2?'#d8d6cf':'#b9b6ad'; w.fillRect(p.x-5,p.y-5,10,9);}
   for(let k=0;k<COLORS.length;k++){          // un garage per ogni squadra
@@ -355,52 +356,52 @@ function drawWorld(){
     for(let x=-STAND.w/2+4;x<STAND.w/2-4;x+=8){ if(R()<0.15) continue; w.fillStyle=crowd[(R()*crowd.length)|0]; w.fillRect(x,-STAND.h/2+row*13+3,6,6);} }
   for(let x=-STAND.w/2;x<STAND.w/2;x+=16){w.fillStyle=Math.round(x/16)%2?'#d8312c':'#f2f2ee';w.fillRect(x,STAND.h/2-11,16,11);}
   w.restore();
-  for(const b of BUILDINGS){const o=b.tall?26:10; w.fillStyle='rgba(0,0,0,.3)'; w.fillRect(b.x-b.w/2+o,b.y-b.h/2+o*1.2,b.w,b.h);}
-  for(const b of BUILDINGS){
-    const x0=b.x-b.w/2, y0=b.y-b.h/2, horiz=b.w>=b.h;
-    w.fillStyle=b.c; w.fillRect(x0,y0,b.w,b.h);
-    w.fillStyle='rgba(0,0,0,.16)'; if(horiz) w.fillRect(x0,b.y,b.w,b.h/2); else w.fillRect(b.x,y0,b.w/2,b.h);
-    w.fillStyle='rgba(255,255,255,.18)'; if(horiz) w.fillRect(x0,b.y-2,b.w,3); else w.fillRect(b.x-2,y0,3,b.h);
-    if(b.tall){   // tetto del grattacielo: bordo chiaro e impianti
-      w.strokeStyle='rgba(255,255,255,.35)'; w.lineWidth=4; w.strokeRect(x0+6,y0+6,b.w-12,b.h-12);
-      w.fillStyle='#5d636a'; w.fillRect(b.x-b.w*0.25,b.y-b.h*0.25,b.w*0.18,b.h*0.18); w.fillRect(b.x+b.w*0.08,b.y+b.h*0.05,b.w*0.14,b.h*0.14);
-    }
-  }
+  w.fillStyle='rgba(0,0,0,.32)'; w.beginPath(); for(const b of BUILDINGS) buildingShadow(w,b); w.fill();
+  for(const b of BUILDINGS) drawBuilding(w,b);
   if(TELE) for(const [k,inn] of [[TELE.iA,true],[TELE.iB,false]]) drawPortal(T[k],WD[k],inn);
   if(JUMP!=null) drawRamp(JUMP);
   // disegni propri della pista (es. Opera House, faro), definiti nel file della pista
   if(typeof MAP.decor==='function'){ w.save(); try{ MAP.decor(w,{R,colors:TH,map:MAP}); }catch(err){ console.error('Pista '+MAP.id+': errore in decor()',err); } w.restore(); }
-  for(const t of trees){w.fillStyle='rgba(0,0,0,.28)';w.beginPath();w.ellipse(t.x+7,t.y+9,t.draw*1.05,t.draw*0.9,0,0,Math.PI*2);w.fill();}
+  for(const [k,a] of [[1.2,.12],[1,.2]]) for(const t of trees){ w.fillStyle='rgba(0,0,0,'+a+')'; w.beginPath(); w.ellipse(t.x+t.draw*0.42,t.y+t.draw*0.5,t.draw*1.12*k,t.draw*0.9*k,0.75,0,Math.PI*2); w.fill(); }
   for(const t of trees){
-    const r=t.draw;
-    if(TH.desert){
-      if(t.type===1){   // roccia
-        const pc=TH.pines[0]; w.fillStyle=pc[0]; w.beginPath();
-        for(let k=0;k<7;k++){const a=k/7*Math.PI*2, rr=r*(0.6+0.4*Math.abs(Math.sin(k*1.7+t.x))); w.lineTo(t.x+Math.cos(a)*rr,t.y+Math.sin(a)*rr*0.8);}
-        w.closePath(); w.fill();
-        w.fillStyle=pc[1]; w.beginPath(); w.arc(t.x-r*0.2,t.y-r*0.2,r*0.35,0,Math.PI*2); w.fill();
-      } else {          // cactus visto dall’alto
-        const tc=TH.trees[0]; w.fillStyle=tc[0];
-        for(let k=0;k<3;k++){const a=t.x*7+k*2.1; w.beginPath(); w.arc(t.x+Math.cos(a)*r*0.55,t.y+Math.sin(a)*r*0.55,r*0.28,0,Math.PI*2); w.fill();}
-        w.beginPath(); w.arc(t.x,t.y,r*0.45,0,Math.PI*2); w.fill();
-        w.fillStyle=tc[1]; w.beginPath(); w.arc(t.x-2,t.y-2,r*0.3,0,Math.PI*2); w.fill();
-        w.fillStyle=tc[2]; w.fillRect(t.x-1,t.y-r*0.4,2,r*0.8); w.fillRect(t.x-r*0.4,t.y-1,r*0.8,2);
-      }
-      continue;
-    }
-    if(t.type===1){
-      const pc=TH.pines[t.pal%TH.pines.length];
-      w.fillStyle=pc[0]; w.beginPath();
-      for(let k=0;k<16;k++){const a=k/16*Math.PI*2,rr=k%2?r*0.55:r; w.lineTo(t.x+Math.cos(a)*rr,t.y+Math.sin(a)*rr);}
-      w.closePath(); w.fill();
-      w.fillStyle=pc[1]; w.beginPath(); w.arc(t.x-2,t.y-2,r*0.45,0,Math.PI*2); w.fill();
-    } else {
-      const tc=TH.trees[t.pal];
-      w.fillStyle=tc[0]; w.beginPath(); w.arc(t.x,t.y,r,0,Math.PI*2); w.fill();
-      w.fillStyle=tc[1]; w.beginPath(); w.arc(t.x-3,t.y-3,r*0.72,0,Math.PI*2); w.fill();
-      w.fillStyle=tc[2]; w.beginPath(); w.arc(t.x-6,t.y-6,r*0.34,0,Math.PI*2); w.fill();
+    if(TH.desert){ if(t.type===1) drawRock(w,t.x,t.y,t.draw,TH.pines[0]); else drawCactus(w,t.x,t.y,t.draw,TH.trees[0]); }
+    else if(t.type===1) drawPine(w,t.x,t.y,t.draw,TH.pines[t.pal%TH.pines.length]);
+    else drawLeafTree(w,t.x,t.y,t.draw,TH.trees[t.pal]);
+  }
+}
+// terreno: grandi chiazze sfumate, macchie, poi ciuffi d’erba, sassi (deserto) o lastre (città)
+function drawGround(greens,AK){
+  const lo=darker(TH.grass,.3), hi=lighter(TH.grass,.22), pick=()=>greens[(R()*greens.length)|0];
+  for(let i=0;i<230*AK;i++){ const x=R()*W,y=R()*H,r=160+R()*380,c=R()<0.55?lo:hi, g=w.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,alphaOf(c,.2)); g.addColorStop(1,alphaOf(c,0)); w.fillStyle=g; w.fillRect(x-r,y-r,2*r,2*r); }
+  if(TH.city){
+    for(let i=0;i<16000*AK;i++){ const s=10+R()*16; w.fillStyle=alphaOf(pick(),.55); w.fillRect(Math.round(R()*W/16)*16,Math.round(R()*H/16)*16,s>18?32:16,16); }
+    w.strokeStyle=alphaOf(lo,.22); w.lineWidth=1.5; w.beginPath(); for(let x=0;x<=W;x+=64){w.moveTo(x,0);w.lineTo(x,H);} for(let y=0;y<=H;y+=64){w.moveTo(0,y);w.lineTo(W,y);} w.stroke();
+  } else {
+    for(let i=0;i<13000*AK;i++){ const s=5+R()*16; w.fillStyle=alphaOf(pick(),.5); w.beginPath(); w.ellipse(R()*W,R()*H,s,s*(0.45+R()*0.4),R()*3,0,Math.PI*2); w.fill(); }
+    if(TH.desert){   // increspature e sassolini
+      w.lineCap='round'; w.lineWidth=2.5; w.strokeStyle=alphaOf(lo,.2); w.beginPath();
+      for(let i=0;i<5200*AK;i++){ const x=R()*W,y=R()*H,l=14+R()*30; w.moveTo(x,y); w.quadraticCurveTo(x+l/2,y-5-R()*5,x+l,y); } w.stroke();
+      for(let i=0;i<5000*AK;i++){ const x=R()*W,y=R()*H,s=1.4+R()*2.4; w.fillStyle=alphaOf(lo,.55); w.fillRect(x+1,y+1,s,s); w.fillStyle=alphaOf(hi,.8); w.fillRect(x,y,s,s); }
+    } else {   // ciuffi: tre fili ciascuno, un tracciato per colore
+      w.lineCap='round'; w.lineWidth=1.7;
+      const cols=[darker(TH.grass,.22),darker(TH.grass,.12),lighter(TH.grass,.12),lighter(TH.grass,.2)];
+      for(const c of cols){ w.strokeStyle=alphaOf(c,.75); w.beginPath();
+        for(let i=0;i<6500*AK;i++){ const x=R()*W,y=R()*H,h=4+R()*5; w.moveTo(x-1.5,y); w.lineTo(x-4,y-h*0.7); w.moveTo(x,y); w.lineTo(x+R()-0.5,y-h); w.moveTo(x+1.5,y); w.lineTo(x+4,y-h*0.7); } w.stroke(); }
     }
   }
+  if(!TH.city) for(let i=0;i<620*AK;i++){   // fiori a gruppetti
+    const x=R()*W,y=R()*H; w.fillStyle=R()<0.5?TH.flowers[0]:TH.flowers[1]; for(let k=0,n=2+R()*5;k<n;k++){ w.beginPath(); w.arc(x+(R()-.5)*46,y+(R()-.5)*34,1.5+R()*0.9,0,Math.PI*2); w.fill(); } }
+}
+// gomma sull’asfalto: scia scura sulla traiettoria, che taglia verso l’interno delle curve
+function drawRubber(road){
+  const k0=new Float64Array(N), off=new Float64Array(N), D=30;
+  for(let i=0;i<N;i++){ const a=T[(i-4+N)%N],b=T[(i+4)%N]; let arc=0; for(let k=-4;k<4;k++) arc+=SEG[(i+k+N)%N]; k0[i]=wrapA(Math.atan2(b.ty,b.tx)-Math.atan2(a.ty,a.tx))/(arc||1); }
+  for(let i=0;i<N;i++){ let q=0,ws=0; for(let k=-D;k<=D;k++){ const g=1-Math.abs(k)/(D+1); q+=k0[(i+k+N)%N]*g; ws+=g; } off[i]=clamp(q/ws*330,-1,1)*(WD[i]-48); }
+  const line=d=>{ const q=new Path2D(); let pen=false; for(let j=0;j<=N;j++){ const i=j%N,p=T[i],o=off[i]+d; if(HID[i]){pen=false;continue;} const x=p.x+p.nx*o,y=p.y+p.ny*o; pen?q.lineTo(x,y):q.moveTo(x,y); pen=true; } return q; };
+  const mid=line(0), c=darker(road,.6);
+  for(const lw of [74,56,40]){ w.strokeStyle=alphaOf(c,.085); w.lineWidth=lw; w.stroke(mid); }
+  w.strokeStyle=alphaOf(c,.16); w.lineWidth=6; w.stroke(line(-9)); w.stroke(line(9));
 }
 
 // ================= minimappa =================
