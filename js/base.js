@@ -18,7 +18,7 @@ const SYDNEY = FINALS.find(m=>m.special==='sydney')||FINALS[0]||null;
 // piste di un campionato: "tracks" (id); i campionati salvati prima delle nuove piste usano le 6 originali
 const OLD6=['valle','costa','colli','capitol','deserto','campagna'];
 const chIds=ch=>ch.tracks||OLD6, chLen=ch=>chIds(ch).length;
-const chMap=(ch,k)=>{const id=chIds(ch)[k==null?ch.round:k]; return MAPS.find(m=>m.id===id)||MAPS[0];};
+const chMap=(ch,k)=>{const id=chIds(ch)[k==null?ch.round:k]; return ALL_MAPS.find(m=>m.id===id)||MAPS[0];};   // anche le finali: campionato Internazionale
 
 // ================= salvataggi =================
 const STORE_KEY='rally1977.v1';
@@ -124,8 +124,30 @@ const TYRES={
 //   softOnly (Salina): le dure non si possono usare e le morbide non finiscono mai
 //   gravity (Luna): meno aderenza laterale e frenate più lunghe (1 = normale)
 //   fullRepair (Monte Jump): a ogni sosta la riparazione è sempre completa
+//   noSC: niente safety car, solo bandiera rossa · noRed (Aeroporto): niente bandiera rossa, solo safety car
+//   noSC e noRed insieme (Stazione orbitale): la gara non si neutralizza mai
+//   knockout (Luna Park): a ogni giro del primo l’ultima auto in gara è eliminata, finché ne restano "knockout"
+//   deck (Stazione orbitale): larghezza della passerella oltre il bordo della pista, poi il vuoto
+//   wind (Aeroporto): vento, vedi windTick
 const fixTyre=t=>(MAP&&MAP.softOnly&&t==='hard')?'soft':t;
 const GRAV=()=>(MAP&&MAP.gravity)||1;
+// vento ("wind":{a:direzione in gradi, da:oscillazione, v:forza, gust:raffiche}). La forza è lo spostamento laterale in px al secondo.
+// A ogni partenza si sorteggia il verso (a oppure a+180); poi direzione e forza cambiano piano, con le raffiche.
+let WIND=null;
+function windInit(){
+  const m=MAP.wind; WIND=m?{a0:(m.a+(Math.random()<0.5?180:0))*Math.PI/180,p:Math.random()*6.3,q:Math.random()*6.3,t:0,x:0,y:0,a:0,f:0}:null;
+  if(WIND) windTick(0);
+}
+function windTick(dt){
+  if(!WIND) return;
+  const m=MAP.wind, W1=WIND, t=W1.t+=dt;
+  const g=Math.max(0,Math.sin(t*0.55+W1.p)*0.6+Math.sin(t*0.23+W1.q)*0.6);   // raffiche: da 0 a circa 1
+  W1.a=W1.a0+(m.da||0)*Math.PI/180*Math.sin(t*0.07+W1.q);
+  W1.f=m.v+(m.gust||0)*g;
+  W1.x=Math.cos(W1.a)*W1.f; W1.y=Math.sin(W1.a)*W1.f;
+}
+// nome del vento: da dove soffia
+const windName=()=>['ovest','nord-ovest','nord','nord-est','est','sud-est','sud','sud-ovest'][((Math.round(WIND.a/(Math.PI/4))%8)+8)%8];
 // meteo che cambia ogni ora (rain:{hourly:[...]}): ogni ora di orologio sceglie uno dei profili, uguale per tutte le gare di quell’ora
 function hourWeather(m){
   const r=m&&m.rain; if(!r||!r.hourly) return null;
@@ -138,6 +160,7 @@ function surfaceAt(x,y,d,i){
   if(onPitLane(x,y)) return 0;
   if(d<hw+10) return 1;
   if(d<hw+26) return 2;
+  if(MAP.deck&&d>hw+MAP.deck&&!nearPit(x,y)) return 4;   // Stazione orbitale: oltre la passerella c’è il vuoto
   if(inWater(x,y)) return 4;
   return 3;
 }

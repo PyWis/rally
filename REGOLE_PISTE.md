@@ -38,13 +38,24 @@ I dati vengono dai file in `piste1977/` (formato dei campi: `piste1977/README.md
 | **Salina** | Gomme dure vietate: solo morbide, con set illimitati. |
 | **Luna** | Gravità ridotta: aderenza in curva e frenata al 55%. Non piove mai. |
 | **Monte Jump** | Trampolino in cima al passo: in volo non si sterza, non si accelera e non si frena, e all'atterraggio si prende il 12% di danni. Ai box la riparazione completa è obbligatoria (16 secondi). |
+| **Aurora** | Ghiaccio e notte insieme: l'aderenza è sempre quella della pioggia con le gomme da asciutto e si vede solo dove arrivano fari e lampioni. Gomme da pioggia vietate. Non piove mai. |
+| **Luna Park** | Eliminazione: ogni volta che il primo completa un giro l'ultima auto in gara è eliminata, oltre a quelle che si ritirano, finché ne restano 6 (non nelle prove e in qualifica). Chi è eliminato resta in classifica e prende i punti della sua posizione, davanti ai ritirati. Gara di notte, trampolino (6% di danni all'atterraggio) e incrocio a raso. Niente safety car: ogni neutralizzazione è bandiera rossa. |
+| **Stazione orbitale** | Gravità ridotta: aderenza in curva e frenata al 55%. Un teleporter è parte obbligatoria del giro. Oltre la passerella (150 px dal bordo) c'è il vuoto: chi ci cade viene rimesso in pista. Non piove mai. Niente safety car e niente bandiera rossa: la gara non si neutralizza mai. |
+| **Aeroporto** | Vento di traverso sui rettilinei lunghi, da nord o da sud secondo la gara, con le raffiche: sposta l'auto di lato, di più in velocità. Mai bandiera rossa: ogni neutralizzazione è safety car. In qualifica due piogge insieme contano come una sola. Strade larghe (240 px). |
+
+## Campionati
+
+Classic, Gran Premio ed Endurance si corrono su 3, 6, 12 piste estratte a sorte o su tutte. Il numero di gare conta solo per aprire i GP internazionali.
+
+Il campionato **Internazionale** si corre solo sui GP internazionali, con prove, qualifiche, sprint di 15 giri e gara di 40. Per iniziarlo servono la **licenza Internazionale** (9 giri in Gold su un GP internazionale a sorte, tentativi illimitati) e tutti i GP internazionali aperti. Anche la licenza si corre solo mentre sono tutti aperti.
 
 ## GP internazionali
 
-Si aprono per 7 giorni vincendo il campionato Endurance. Formato: sprint di 15 giri e gara di 40 giri, sempre in Gold; chi vince entra nella hall of fame.
+Vincendo l'Endurance con tutte le gare si aprono tutti per 7 giorni; con 12 gare se ne sceglie uno solo, sempre per 7 giorni; con 3 o 6 gare non si aprono. Formato: sprint di 15 giri e gara di 40 giri, sempre in Gold; chi vince entra nella hall of fame.
 
 | Pista | Regole speciali |
 |---|---|
 | **Sydney** | Mondo grande il doppio delle altre piste. Niente guasti al motore. Niente pioggia di base: da 0 a 3 piogge, ognuna di 3-6 giri (se si sovrappongono c'è la doppia pioggia). |
 | **Buenos Aires** | Le stesse regole di Sydney. Ha anche una piazza lastricata dove si può guidare ovunque. |
 | **Londra** | Le stesse regole di Sydney, ma in notturna: si vede solo dove arrivano fari e lampioni. |
+| **Roma** | Le stesse regole di Sydney. Ha tre piazze lastricate dove si può guidare ovunque; il Colosseo e la cupola di San Pietro sono ostacoli. |

@@ -6,9 +6,11 @@ function score(c){
   if(SESSION) return -(isFinite(c.fbest)?c.fbest:1e6+c.slot);   // sessioni a tempo: conta il giro migliore
   if(c.finished) return 1e9+c.laps*1e5-c.finishTime;
   const p=c.laps*N+c.progress;
+  if(c.elim) return -5e6+c.elim;   // eliminato dal regolamento: dietro a chi corre, davanti ai ritirati
   return c.out?-1e7+p:p;
 }
 const standings=()=>cars.slice().sort((a,b)=>score(b)-score(a));
+const classified=c=>!c.out||!!c.elim;   // chi è eliminato (Luna Park) resta in classifica, i ritirati no
 const nameOf=c=>c===player?'Tu':c.name;
 function standingsHTML(full){
   const st=standings(), win=st.find(c=>c.finished);
@@ -16,41 +18,48 @@ function standingsHTML(full){
     let r;
     if(c.finished){const dl=win.laps-c.laps;
       r=(c===win)?fmt(c.finishTime):dl>0?'+'+dl+(dl>1?' giri':' giro'):'+'+fmt(c.finishTime-win.finishTime);}
-    else if(c.out) r=c.dsq?'squalificata':'ritirata';
+    else if(c.out) r=c.dsq?'squalificata':c.elim?'eliminata':'ritirata';
     else r=c.pit?'ai box':'in gara, giro '+lapLabel(c);
     if(full&&c.stops) r+=' · box '+c.stops;
     if(!full&&!c.out&&!c.finished) r=c.pit?'box':(c.flag?'<i class="flag"></i>':'')+(c.dmg>0?c.dmg+'% ':'');
     if(!c.out){const ty=TYRES[c.tyre]; r+=' <b style="color:'+ty.color+';font-weight:400">'+(full?ty.name:ty.k)+'</b>';}
     if(full&&GP&&GP.phase==='sprint') r+=' · giro '+fmt(c.best);
-    const pt=racePoints(); if(full&&pt){const p=c.out?0:(pt[i]||0); if(p) r+=' · +'+p;}
+    const pt=racePoints(); if(full&&pt){const p=classified(c)?(pt[i]||0):0; if(p) r+=' · +'+p;}
     return '<li class="'+(c===player?'me':'')+'"><i style="background:'+c.col.body+'"></i>'+(i+1)+'. '+nameOf(c)+'<span>'+r+'</span></li>';
   }).join('');
 }
 
 // ================= campionato =================
 // punti della gara in corso: campionato normale col suo punteggio, FIA con storico nella sprint e moderno nella gara
+const gpLike=ch=>!!ch&&(ch.kind==='fia'||ch.kind==='intl');   // weekend con sprint e gara: Gran Premio e Internazionale
+const chSlot=ch=>({fia:'fia',endu:'endu',intl:'intl'})[ch.kind]||'champ';   // dove si salva il campionato in SAVE
+let hofChamp=false;   // la hall of fame aspetta il nome del campione Internazionale (non del vincitore di un GP)
 function racePoints(){
   if(!CH) return null;
-  if(CH.kind==='fia') return GP&&!SESSION?(GP.phase==='sprint'?POINTS.storico:POINTS.moderno):null;
+  if(gpLike(CH)) return GP&&!SESSION?(GP.phase==='sprint'?POINTS.storico:POINTS.moderno):null;
   if(CH.kind==='endu') return GP&&!SESSION?POINTS.moderno:null;   // Endurance: punti pieni sia nella 15 giri sia nella 24 minuti
   return POINTS[CH.pts];
 }
 function awardPoints(table=POINTS[CH.pts],endRound=true,resetLast=true){
   const st=standings(), gained=resetLast?{}:(CH.last||{});
   st.forEach((c,i)=>{
-    const p=c.out?0:(table[i]||0);
+    const p=classified(c)?(table[i]||0):0;
     CH.points[c.key]=(CH.points[c.key]||0)+p; gained[c.key]=(gained[c.key]||0)+p;
-    if(endRound&&!c.out){ if(i===0) CH.wins[c.key]=(CH.wins[c.key]||0)+1; CH.best[c.key]=Math.min(CH.best[c.key]??99,i+1); }
+    if(endRound&&classified(c)){ if(i===0) CH.wins[c.key]=(CH.wins[c.key]||0)+1; CH.best[c.key]=Math.min(CH.best[c.key]??99,i+1); }
   });
   CH.last=gained;
   if(endRound) CH.round++;
-  const done=CH.round>=chLen(CH), slot=CH.kind==='fia'?'fia':CH.kind==='endu'?'endu':'champ';
+  const done=CH.round>=chLen(CH), slot=chSlot(CH);
   SAVE[slot]=done?null:CH;
   if(done&&endRound){   // campionato concluso: sblocchi
     const champ=champTable()[0].r.player, before=unlockSet();
     SAVE.chDone=(SAVE.chDone|0)+1;   // campionati portati a termine (3 aprono l’Endurance)
     if(CH.kind==='fia'){ SAVE.gpDone=(SAVE.gpDone|0)+1; if(champ) SAVE.gpWon=true; }
-    else if(CH.kind==='endu'){ if(champ) SAVE.sydUntil=Date.now()+SYD_DAYS*DAY; }   // GP internazionali aperti 7 giorni (ogni vittoria li fa ripartire)
+    else if(CH.kind==='endu'){   // GP internazionali per 7 giorni: tutti con l’Endurance completa, uno a scelta con 12 gare, nessuno con 3 o 6
+      if(champ&&chSize(CH)==='all') SAVE.sydUntil=Date.now()+SYD_DAYS*DAY;
+      else if(champ&&chSize(CH)==='12') SAVE.intlPick=true;
+    }
+    else if(CH.kind==='intl'){ if(champ) SAVE.intlWon=true; }
     else if(champ) SAVE.classicWon=true;
     CH.newUnlocks=newUnlocks(before);
   }
@@ -70,10 +79,10 @@ function teamTable(){
   }
   return Object.values(t).sort((a,b)=>b.pts-a.pts||b.wins-a.wins||a.best-b.best);
 }
-const chName=ch=>ch.kind==='fia'?'Campionato Gran Premio':ch.kind==='endu'?'Campionato Endurance':'Campionato Classic';
+const chName=ch=>ch.kind==='fia'?'Campionato Gran Premio':ch.kind==='endu'?'Campionato Endurance':ch.kind==='intl'?'Campionato Internazionale':'Campionato Classic';
 function showChampTable(){
   const done=CH.round>=chLen(CH), tab=champTable(), me=tab.findIndex(e=>e.r.player), top=tab[0];
-  const fia=CH.kind==='fia', name=chName(CH), unit=fia?'il weekend ':CH.kind==='endu'?'la tappa ':'la gara ';
+  const fia=gpLike(CH), name=chName(CH), unit=fia?'il weekend ':CH.kind==='endu'?'la tappa ':'la gara ';
   $('finSub').textContent=done?'Classifica finale · '+name:name+' dopo '+unit+CH.round+' di '+chLen(CH);
   $('finTitle').textContent=done?(top.r.player?'Sei campione!':'Campione: '+top.r.name):name;
   $('gpNext').hidden=true; $('gpTyreBox').hidden=true; $('againBtn').hidden=true; $('menuBtn').hidden=true;
@@ -90,6 +99,9 @@ function showChampTable(){
   $('finList').innerHTML=tab.map((e,i)=>{const g=CH.last?CH.last[e.r.key]:0, col=COLORS[e.r.team].body;
     return '<li class="'+(e.r.player?'me':'')+'"><i style="background:'+col+'"></i>'+(i+1)+'. '+(e.r.player?'Tu':e.r.name)+
       '<span>'+e.pts+' pt'+(g?' (+'+g+')':'')+(e.wins?' · '+e.wins+(e.wins>1?' vittorie':' vittoria'):'')+'</span></li>';}).join('');
+  hofChamp=done&&CH.kind==='intl'&&!!top.r.player;
+  $('hofEntry').hidden=!hofChamp; $('hofName').value=''; if(hofChamp) $('hofLbl').textContent='Hai vinto il campionato Internazionale: scrivi il tuo nome per la hall of fame';
+  $('pickFin').hidden=!(done&&SAVE.intlPick);
   $('champNext').hidden=true;
   $('champGo').hidden=done; if(!done) $('champGo').textContent=(fia?'Weekend ':CH.kind==='endu'?'Tappa ':'Gara ')+(CH.round+1)+': '+chMap(CH).name;
   $('champMenu').hidden=false; $('champMenu').textContent=done?'Torna al menu':'Menu';
@@ -118,12 +130,13 @@ function startWeekend(opt={}){
   const map=opt.map||(CH?chMap(CH):MAPS[trackSel]);
   if(!MAP||MAP.id!==map.id) loadTrack(map);
   const roster=CH?CH.roster:buildRoster(2,colorSel,'gold');
-  // Gran Premio ed Endurance: i punti della prima gara si salvano subito; se il weekend riparte si torna ai punti di prima
+  if(CH&&CH.kind==='intl') opt={sprint:15,final:40,sydney:true};   // Internazionale: il formato dei GP internazionali
+  // Gran Premio, Endurance e Internazionale: i punti della prima gara si salvano subito; se il weekend riparte si torna ai punti di prima
   const endu=!!(CH&&CH.kind==='endu');
-  if(CH&&(CH.kind==='fia'||endu)){
+  if(CH&&(gpLike(CH)||endu)){
     if(CH.pre&&CH.pre.round===CH.round){ CH.points={...CH.pre.points}; CH.last=CH.pre.last&&{...CH.pre.last}; }
     else CH.pre={round:CH.round,points:{...CH.points},last:CH.last&&{...CH.last}};
-    SAVE[endu?'endu':'fia']=CH; store();
+    SAVE[chSlot(CH)]=CH; store();
   }
   GP={map,roster,phase:'practice',seg:0,softQ:{},softR:{},active:roster.map(r=>r.key),rank:shuffle(roster.map(r=>r.key)),
       elim:[],qtimes:[],grid:null,tyreNext:'hard',weather:null,next:null,
@@ -188,6 +201,7 @@ function qualiRedFlag(){
   for(const p of act) if(p!==keep) p.end=leadProg;
   if(keep) keep.end=Math.max(keep.end,leadProg+1.5*N);
   heavyRain=false; raining=true;
+  if(MAP.noRed) return;   // regola della pista: niente bandiera rossa, resta una sola pioggia e si continua
   if(GP.seg<2||SESSION.flag){ GP.redStart=GP.seg<2; SESSION.red=true; endSession(); return; }
   SESSION.dur+=60; floodRestart=true; SC=null; state='redflag'; redT=5; redReason='doppia pioggia';
   if(player) player.rfChoice=null;
@@ -271,7 +285,7 @@ function endSession(){
     list:listRows(GP.grid.map(ros),(r,i)=>timeTxt(qOf(r.key))+' · '+(i<n3?'Q3':i<n2?'Q2':'Q1')),next:GP.endu?'Gara · '+GP.finalLaps+' giri':'Gara sprint · '+GP.sprintLaps+' giri',tyres:'r'});
 }
 function gpShow(o){
-  $('hofEntry').hidden=true;
+  $('hofEntry').hidden=true; $('pickFin').hidden=true; hofChamp=false;
   $('finSub').textContent=o.sub; $('finTitle').textContent=o.title; $('finText').textContent=o.text;
   $('finList').innerHTML=o.list; $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
   for(const id of ['againBtn','champNext','champGo','champMenu']) $(id).hidden=true;
@@ -294,29 +308,30 @@ function gpRaceFinish(){
   const fin=GP.phase===(GP.endu?'endu':'final'), mid=GP.endu&&GP.phase==='final';
   const what=GP.phase==='sprint'?'Sprint '+GP.sprintLaps+' giri':GP.phase==='endu'?'Gara 24 minuti':'Gara '+GP.finalLaps+' giri';
   gpShow({sub:MAP.name+' · '+(GP.endu?'Endurance':GP.sydney?'GP di '+MAP.name:'Gran Premio')+' · '+what,
-    title:player.out?(player.dsq?'Squalificato':'Ritirata'):(player.finishPos===1?'Vittoria!':player.finishPos+'° posto'),
-    text:(player.out?(player.dsq?'Bandiera nera al giro ':'Ritirata al giro ')+lapLabel(player)+'.':player.finishPos+'° posto · giro migliore '+fmt(player.best)+'.')
+    title:player.elim?'Eliminato':player.out?(player.dsq?'Squalificato':'Ritirata'):(player.finishPos===1?'Vittoria!':player.finishPos+'° posto'),
+    text:(player.elim?'Eliminato al giro '+player.elimLap+', '+player.elimPos+'° in quel momento: eri ultimo quando il primo ha chiuso il giro.':player.out?(player.dsq?'Bandiera nera al giro ':'Ritirata al giro ')+lapLabel(player)+'.':player.finishPos+'° posto · giro migliore '+fmt(player.best)+'.')
       +(fin?'':mid?' La griglia della gara di 24 minuti è l’ordine d’arrivo di questa gara.':' La griglia della gara si decide sui giri migliori di questa sprint.')
       +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando vai avanti.':''),
     list:standingsHTML(true),next:fin?(CH?'Classifica del campionato':null):mid?'Griglia della gara di 24 minuti':'Griglia della gara',tyres:null});
   GP.next=fin?(CH?'finalDone':null):mid?'enduGrid':'sprintDone';
   if(fin&&!CH&&!GP.sydney){ $('againBtn').hidden=false; $('againBtn').textContent='Nuovo Gran Premio'; }
   if(fin&&GP.sydney&&!GP.debug&&!player.out&&player.finishPos===1){   // vittoria in un GP internazionale: nome nella hall of fame (non con la Q segreta)
+    $('hofLbl').textContent='Hai vinto un GP internazionale: scrivi il tuo nome per la hall of fame';
     $('hofEntry').hidden=false; $('hofName').value=''; setTimeout(()=>$('hofName').focus(),50);
   }
 }
 function afterSprint(){
   finLive=false;
   const st=standings();
-  if(CH&&CH.kind==='fia') awardPoints(POINTS.storico,false,true);   // punti sprint: FIA storico
+  if(gpLike(CH)) awardPoints(POINTS.storico,false,true);   // punti sprint: FIA storico
   for(const c of cars) GP.softR[c.key]=c.softLeft;
   const bt=c=>isFinite(c.best)?c.best:1e9;
   const g=cars.slice().sort((a,b)=>bt(a)-bt(b)||st.indexOf(a)-st.indexOf(b));
   GP.grid=g.map(c=>c.key); GP.next='final';
   const me=GP.grid.indexOf('tu');
   gpShow({sub:MAP.name+' · Gran Premio',title:me===0?'Pole per la gara!':'Griglia della gara',
-    text:'Ordinata sui giri migliori della sprint: parti '+(me+1)+'°.'+(CH&&CH.kind==='fia'?' Punti della sprint assegnati col punteggio 10, 6, 4, 3, 2, 1.':''),
-    list:listRows(g,c=>timeTxt(c.best)+(CH&&CH.kind==='fia'&&CH.last&&CH.last[c.key]?' · +'+CH.last[c.key]+' pt':'')),
+    text:'Ordinata sui giri migliori della sprint: parti '+(me+1)+'°.'+(gpLike(CH)?' Punti della sprint assegnati col punteggio 10, 6, 4, 3, 2, 1.':''),
+    list:listRows(g,c=>timeTxt(c.best)+(gpLike(CH)&&CH.last&&CH.last[c.key]?' · +'+CH.last[c.key]+' pt':'')),
     next:'Gara · '+GP.finalLaps+' giri',tyres:'r'});
 }
 // Endurance: dopo la 15 giri si assegnano i punti e la griglia della 24 minuti è l’ordine d’arrivo; 2 set di morbide nuovi
@@ -329,7 +344,7 @@ function afterFinal(){
   const me=GP.grid.indexOf('tu');
   gpShow({sub:MAP.name+' · Endurance',title:me===0?'Pole per la 24 minuti!':'Griglia della gara di 24 minuti',
     text:'Ordine d’arrivo della gara di '+GP.finalLaps+' giri: parti '+(me+1)+'°. Hai 2 set di morbide nuovi. Si corre con 2 auto per squadra fino allo scadere dei 24 minuti.',
-    list:listRows(st,c=>(c.out?(c.dsq?'squalificata':'ritirata'):'')+(CH.last&&CH.last[c.key]?' +'+CH.last[c.key]+' pt':'')),
+    list:listRows(st,c=>(c.out?(c.dsq?'squalificata':c.elim?'eliminata':'ritirata'):'')+(CH.last&&CH.last[c.key]?' +'+CH.last[c.key]+' pt':'')),
     next:'Gara · 24 minuti',tyres:'r'});
 }
 $('gpNext').addEventListener('click',()=>{

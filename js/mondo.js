@@ -118,11 +118,12 @@ function loadTrack(m){
       }
     }
   }
+  for(const b of m.blocks||[]) BUILDINGS.push({x:b.x,y:b.y,w:b.w,h:b.h,c:b.c,tall:b.tall!==false});   // edifici messi a mano (hangar, terminal…)
   // alberi, raggruppati in boschi
   const forests=[]; for(let i=0;i<(m.forests||14);i++) forests.push({x:R()*W,y:R()*H,r:350+R()*450});
   for(const [fx,fy,fr] of m.forestsAt||[]) forests.push({x:fx,y:fy,r:fr});
   trees=[];
-  const maxT=m.trees||1500, pals=TH.trees.length;
+  const maxT=m.trees??1500, pals=TH.trees.length;
   for(let tries=0;tries<26000&&trees.length<maxT;tries++){
     const x=60+R()*(W-120), y=60+R()*(H-120);
     let dens=0.18; for(const f of forests){const d2=(x-f.x)**2+(y-f.y)**2; dens=Math.max(dens,Math.exp(-d2/(2*f.r*f.r)));}
@@ -205,7 +206,7 @@ function drawWorld(){
   drawGround(greens,AK);
   if(landClip) w.restore();
   // disegni sotto la pista, definiti nel file della pista (es. la griglia di Matrix)
-  if(typeof MAP.ground==='function'){ w.save(); try{ MAP.ground(w,{R,colors:TH,map:MAP,W,H}); }catch(err){ console.error('Pista '+MAP.id+': errore in ground()',err); } w.restore(); }
+  if(typeof MAP.ground==='function'){ w.save(); try{ MAP.ground(w,{R,colors:TH,map:MAP,W,H,T,WD,HID,pit:PIT_PTS}); }catch(err){ console.error('Pista '+MAP.id+': errore in ground()',err); } w.restore(); }
   for(const d of MAP.dunes||[]){   // dune di sabbia
     w.fillStyle=TH.sand; w.beginPath(); w.ellipse(d.x,d.y,d.rx,d.ry,0,0,Math.PI*2); w.fill();
     w.strokeStyle='rgba(150,120,70,.35)'; w.lineWidth=5;
@@ -361,7 +362,7 @@ function drawWorld(){
   if(TELE) for(const [k,inn] of [[TELE.iA,true],[TELE.iB,false]]) drawPortal(T[k],WD[k],inn);
   if(JUMP!=null) drawRamp(JUMP);
   // disegni propri della pista (es. Opera House, faro), definiti nel file della pista
-  if(typeof MAP.decor==='function'){ w.save(); try{ MAP.decor(w,{R,colors:TH,map:MAP}); }catch(err){ console.error('Pista '+MAP.id+': errore in decor()',err); } w.restore(); }
+  if(typeof MAP.decor==='function'){ w.save(); try{ MAP.decor(w,{R,colors:TH,map:MAP,W,H,T,WD,HID,pit:PIT_PTS}); }catch(err){ console.error('Pista '+MAP.id+': errore in decor()',err); } w.restore(); }
   for(const [k,a] of [[1.2,.12],[1,.2]]) for(const t of trees){ w.fillStyle='rgba(0,0,0,'+a+')'; w.beginPath(); w.ellipse(t.x+t.draw*0.42,t.y+t.draw*0.5,t.draw*1.12*k,t.draw*0.9*k,0.75,0,Math.PI*2); w.fill(); }
   for(const t of trees){
     if(TH.desert){ if(t.type===1) drawRock(w,t.x,t.y,t.draw,TH.pines[0]); else drawCactus(w,t.x,t.y,t.draw,TH.trees[0]); }
