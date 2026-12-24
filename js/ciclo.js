@@ -287,43 +287,49 @@ function lightHole(g,x,y,r,a){
   g.fillStyle=gr; g.fillRect(x-r,y-r,2*r,2*r);
 }
 function drawNight(left,top,vw,vh,scale,list){
-  if(nightCv.width!==cv.width||nightCv.height!==cv.height){ nightCv.width=cv.width; nightCv.height=cv.height; }
+  // il buio è tutto sfumato: basta calcolarlo a mezza risoluzione
+  const nw=Math.ceil(cv.width/2), nh=Math.ceil(cv.height/2), ns=scale/2;
+  if(nightCv.width!==nw||nightCv.height!==nh){ nightCv.width=nw; nightCv.height=nh; }
   const g=nctx, inV=(x,y,r)=>x>left-r&&x<left+vw+r&&y>top-r&&y<top+vh+r;
   g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.clearRect(0,0,nightCv.width,nightCv.height);
   g.fillStyle=MAP.nightShade||'rgba(5,7,26,.84)'; g.fillRect(0,0,nightCv.width,nightCv.height);
-  g.setTransform(scale,0,0,scale,-left*scale,-top*scale); g.globalCompositeOperation='destination-out';
+  g.setTransform(ns,0,0,ns,-left*ns,-top*ns); g.globalCompositeOperation='destination-out';
   for(const l of NIGHT_L) if(inV(l.x,l.y,l.r)) lightHole(g,l.x,l.y,l.r,l.lamp?0.8:0.6);
   const beams=list.filter(c=>!c.out&&!c.gone).map(c=>({x:c.x,y:c.y,a:c.a}));
   if(SC){const p=pointAt(SC.s,0); beams.push({x:p.x,y:p.y,a:Math.atan2(T[p.i].ty,T[p.i].tx)});}
   for(const b of beams){
-    const fx=Math.cos(b.a), fy=Math.sin(b.a), R0=360, sp=0.42;
-    const gr=g.createRadialGradient(b.x,b.y,10,b.x,b.y,R0); gr.addColorStop(0,'rgba(0,0,0,.95)'); gr.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=gr; g.beginPath(); g.moveTo(b.x+fx*14-fy*10,b.y+fy*14+fx*10);
-    g.arc(b.x,b.y,R0,b.a-sp,b.a+sp); g.lineTo(b.x+fx*14+fy*10,b.y+fy*14-fx*10); g.closePath(); g.fill();
-    lightHole(g,b.x,b.y,70,0.7);
+    g.save(); g.translate(b.x,b.y); g.rotate(b.a); g.drawImage(BEAM,-70,-200,460,400); g.restore();
   }
   g.globalCompositeOperation='source-over';
-  ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(nightCv,0,0);
+  ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(nightCv,0,0,nw*2,nh*2);
   ctx.setTransform(scale,0,0,scale,-left*scale,-top*scale); ctx.globalCompositeOperation='lighter';
   for(const l of NIGHT_L){ if(!inV(l.x,l.y,l.r)) continue; const r=l.lamp?l.r*0.45:l.r*0.7;
     const gr=ctx.createRadialGradient(l.x,l.y,0,l.x,l.y,r); gr.addColorStop(0,l.c); gr.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=gr; ctx.fillRect(l.x-r,l.y-r,2*r,2*r); }
+  ctx.globalAlpha=0.15;   // luce calda dei fari sulla strada
+  for(const b of beams){ ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(b.a); ctx.drawImage(BEAM_LIT,-70,-200,460,400); ctx.restore(); }
+  for(const c of list){ if(c.out||c.gone) continue; const r=c.braking?30:16;
+    ctx.globalAlpha=c.braking?0.8:0.45; ctx.drawImage(TAIL,c.x-Math.cos(c.a)*21-r,c.y-Math.sin(c.a)*21-r,2*r,2*r); }
+  ctx.globalAlpha=1;
   ctx.globalCompositeOperation='source-over';
 }
 function render(){
   const scale=cam.zoom*dpr, vw=cv.width/scale, vh=cv.height/scale;
   const sx=(Math.random()-.5)*cam.shake, sy=(Math.random()-.5)*cam.shake;
   let left=Math.max(0,Math.min(W-vw,cam.x-vw/2+sx)), top=Math.max(0,Math.min(H-vh,cam.y-vh/2+sy));
-  left=Math.round(left*WRES)/WRES; top=Math.round(top*WRES)/WRES;
+  const now=performance.now()/1000;
 
-  ctx.setTransform(1,0,0,1,0,0); ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(wc,left*WRES,top*WRES,vw*WRES,vh*WRES,0,0,cv.width,cv.height);
+  ctx.setTransform(1,0,0,1,0,0); ctx.imageSmoothingEnabled=!fxLow;
+  ctx.drawImage(wc,left*WRES,top*WRES,vw*WRES,vh*WRES,0,0,cv.width,cv.height); ctx.imageSmoothingEnabled=true;
   ctx.setTransform(scale,0,0,scale,-left*scale,-top*scale);
+
+  drawGlints(ctx,left,top,vw,vh,now);
 
   for(const p of particles){
     if(p.x<left-40||p.x>left+vw+40||p.y<top-40||p.y>top+vh+40) continue;
-    ctx.globalAlpha=Math.max(0,p.life/p.max)*0.8; ctx.fillStyle=p.color;
-    const s=p.size*(1.6-p.life/p.max); ctx.fillRect(Math.round(p.x/2)*2-s/2,Math.round(p.y/2)*2-s/2,s,s);
+    ctx.globalAlpha=Math.max(0,p.life/p.max)*0.55; ctx.fillStyle=p.color;
+    const s=p.size*(1.6-p.life/p.max); ctx.beginPath(); ctx.arc(p.x,p.y,s*0.62,0,Math.PI*2); ctx.fill();
+    if(s>5){ ctx.globalAlpha*=0.4; ctx.beginPath(); ctx.arc(p.x,p.y,s*1.05,0,Math.PI*2); ctx.fill(); }   // sbuffo sfumato
   }
   ctx.globalAlpha=1;
 
@@ -333,32 +339,27 @@ function render(){
   if(G&&player&&!player.standing&&!player.finished&&!player.out&&state==='race'){
     const f=(raceTime-player.lapStart)/GHOST_DT, i=Math.floor(f), d=G.d;
     if(i>=0&&i*3+5<d.length){const u=f-i; ghost={x:d[i*3]+(d[i*3+3]-d[i*3])*u,y:d[i*3+1]+(d[i*3+4]-d[i*3+1])*u,dir:d[i*3+2]};
-      ctx.globalAlpha=0.45; ctx.drawImage(GHOST_SPR[ghost.dir],ghost.x-SPR/RES/2,ghost.y-SPR/RES/2,SPR/RES,SPR/RES); ctx.globalAlpha=1;}
+      ctx.globalAlpha=0.45; paintCar(ctx,GHOST_SPR,ghost.x,ghost.y,ghost.dir/DIRS*Math.PI*2,1,0,false); ctx.globalAlpha=1;}
   }
 
   const vis=c=>!c.gone&&c.x>left-60&&c.x<left+vw+60&&c.y>top-60&&c.y<top+vh+60;
   const drawList=cars.filter(vis).sort((a,b)=>(a===player)-(b===player));
   for(const c of drawList){
-    const snapA=dirOf(c.a)/DIRS*Math.PI*2;
     const k=c.sink>0?Math.max(0.2,c.sink/0.9):1, h=airH(c);   // in volo l’ombra si allontana
-    ctx.save(); ctx.translate(c.x+5+h*30,c.y+6+h*36); ctx.rotate(snapA); ctx.fillStyle='rgba(0,0,0,'+(0.32-0.12*h).toFixed(3)+')';
-    ctx.fillRect(-20*k,-10*k,40*k,20*k); ctx.restore();
+    paintShadow(ctx,c.x+4+h*30,c.y+5+h*36,c.a,k,1-0.4*h);
   }
   for(const c of drawList){
     if(c.blink>0&&Math.floor(c.blink*12)%2) continue;
-    const dir=dirOf(c.a), snapA=dir/DIRS*Math.PI*2;
     const k=c.sink>0?Math.max(0.2,c.sink/0.9):1;
     ctx.globalAlpha=c.out?(c.hold?1:Math.max(0,1-Math.max(0,c.outT-(c.engine?5:2)))):k;
-    const size=SPR/RES*k*(1+0.4*airH(c));   // in volo l’auto sembra più grande
-    ctx.drawImage(c.spr[dir],c.x-size/2,c.y-size/2,size,size);
-    if(c.out){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(snapA);ctx.fillStyle='rgba(20,15,10,.6)';ctx.fillRect(-20,-10,40,20);ctx.restore();}
+    paintCar(ctx,c.spr,c.x,c.y,c.a,k*(1+0.4*airH(c)),c.steer||0,c.braking&&!c.out&&!c.pit);   // in volo l’auto sembra più grande
+    if(c.out){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);ctx.fillStyle='rgba(20,15,10,.6)';ctx.beginPath();ctx.roundRect(-20,-10,40,20,4);ctx.fill();ctx.restore();}
     ctx.globalAlpha=1;
   }
   if(SC){
-    const p=pointAt(SC.s,0), dir=dirOf(Math.atan2(T[p.i].ty,T[p.i].tx));
-    ctx.fillStyle='rgba(0,0,0,.32)'; ctx.save(); ctx.translate(p.x+5,p.y+6); ctx.rotate(dir/DIRS*Math.PI*2); ctx.fillRect(-20,-10,40,20); ctx.restore();
-    ctx.drawImage(SC_SPR[dir],p.x-SPR/RES/2,p.y-SPR/RES/2,SPR/RES,SPR/RES);
-    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(dir/DIRS*Math.PI*2);
+    const p=pointAt(SC.s,0), a=Math.atan2(T[p.i].ty,T[p.i].tx);
+    paintShadow(ctx,p.x+4,p.y+5,a,1,1); paintCar(ctx,SC_SPR,p.x,p.y,a,1,0,false);
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
     ctx.fillStyle=(Math.floor(performance.now()/180)%2)?'#ff8a1c':'#ffd23f'; ctx.fillRect(-6,-8,6,16); ctx.restore();
   }
   if(player&&!player.gone){
@@ -367,6 +368,7 @@ function render(){
     ctx.fillStyle='#ffd23f'; ctx.beginPath(); ctx.moveTo(x-6,y-1); ctx.lineTo(x+6,y-1); ctx.lineTo(x,y+6); ctx.fill();
   }
 
+  if(!fxLow) drawClouds(ctx,left,top,vw,vh,now);
   if(MAP.night) drawNight(left,top,vw,vh,scale,drawList);
 
   if(rainLevel>0.01){
@@ -377,6 +379,8 @@ function render(){
     for(let i=0;i<n;i++){const d=drops[i],x=d.x*cw,y=d.y*ch; ctx.moveTo(x,y); ctx.lineTo(x+d.l*0.22*ch,y-d.l*ch);}
     ctx.stroke();
   }
+
+  if(!fxLow){ ctx.setTransform(1,0,0,1,0,0); drawVignette(ctx,cv.width,cv.height); }
 
   const md=mini.width/MW;
   mctx.setTransform(md,0,0,md,0,0); mctx.imageSmoothingEnabled=false;
@@ -398,6 +402,7 @@ loadTrack(MAPS[trackSel]);
 updateMenu();
 let last=performance.now();
 function frame(t){
+  if(state==='race') fxTick((t-last)/1000);
   const dt=Math.min(0.033,Math.max(0,(t-last)/1000)); last=t;
   // nel campionato, a gara finita per te, il resto del gruppo corre a velocità 4×
   // nelle sessioni a tempo senza di te (eliminato, ritirato o già rientrato) il tempo scorre 20×

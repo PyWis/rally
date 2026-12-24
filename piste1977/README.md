@@ -42,7 +42,7 @@ RallyPiste.add({
   teleport:[a,b],                    // waypoint a = portale d’entrata, b = portale d’uscita (a<b): il tratto tra i due
                                      // non si disegna e non si guida; conviene che prosegua dritto oltre i portali
   colors:{grass,greens,flowers,sand,water,dirt,trees,pines,pineRatio,mini,kerb:[c1,c2],road,…},
-  world:[9600,7200], worldRes:0.375, // mondo più grande (solo piste speciali)
+  world:[9600,7200], worldRes:0.375, // mondo più grande (solo piste speciali); la risoluzione vera è worldRes × QRES (js/grafica.js)
   special:"sydney",                  // solo per le finali: identificativo del GP internazionale
 
   // regole speciali (tutte facoltative)

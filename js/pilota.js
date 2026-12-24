@@ -120,6 +120,7 @@ function updateTow(){
 }
 
 // ================= fisica =================
+const GRASS_MARK=()=>alphaOf(darker(TH.grass,.45),.35);   // solchi fuori pista, del colore del terreno
 function physics(c,ctrl,dt){
   if(c.gone) return;
   const drive=state==='race';
@@ -217,12 +218,12 @@ function physics(c,ctrl,dt){
   const speed=Math.hypot(c.vx,c.vy);
   const rear=[0,1].map(k=>{const s=k?1:-1;return{x:c.x-fx*12-fy*9*s,y:c.y-fy*12+fx*9*s};});
   const skidding=Math.abs(vl)>110||(hb&&speed>60)||(brk&&vf>220);
-  c.skid=surf<=1&&skidding;
+  c.skid=surf<=1&&skidding; c.braking=!!brk&&vf>20;
   const dry=1-0.6*wet;
   let mark=null;
   if(surf<=1&&skidding) mark='rgba(22,22,24,'+(0.32*dry).toFixed(2)+')';
   else if(surf===2&&speed>50) mark='rgba(110,84,48,.35)';
-  else if(surf===3&&speed>50) mark='rgba(38,74,26,.35)';
+  else if(surf===3&&speed>50) mark=GRASS_MARK();
   if(mark&&c.prevRear){
     w.strokeStyle=mark; w.lineWidth=5; w.lineCap='butt';
     for(let k=0;k<2;k++){w.beginPath();w.moveTo(c.prevRear[k].x,c.prevRear[k].y);w.lineTo(rear[k].x,rear[k].y);w.stroke();}
@@ -232,7 +233,7 @@ function physics(c,ctrl,dt){
   if(surf<=1&&skidding&&wet<0.5&&Math.random()<0.4) puff(rr.x,rr.y,'#d9d9d9',1,30,0.6,6);
   if(surf<=1&&wet>0.3&&speed>150&&Math.random()<0.5*wet) puff(rr.x,rr.y,'#cfd8e6',1,50,0.45,6);
   if(surf===2&&speed>80&&Math.random()<0.5) puff(rr.x,rr.y,'#c8b38a',1,40,0.6,6);
-  if(surf===3&&speed>80&&Math.random()<0.35) puff(rr.x,rr.y,'#7aa452',1,40,0.4,4);
+  if(surf===3&&speed>80&&Math.random()<0.35) puff(rr.x,rr.y,lighter(TH.grass,.25),1,40,0.4,4);
   if(dmg>0.5&&Math.random()<(dmg-0.5)*0.8) puff(c.x-fx*6,c.y-fy*6,dmg>0.8?'#333':'#8a8a8a',1,25,1.0,8);
   if(c===player&&surf===1&&speed>150) cam.shake=Math.max(cam.shake,1.2);
 

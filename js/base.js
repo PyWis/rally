@@ -5,7 +5,6 @@ const ALL_MAPS=RallyPiste.all;   // piste caricate da js/avvio.js
 const $=id=>document.getElementById(id);
 // ================= costanti =================
 let W = 6400, H = 4800, WRES = 0.5;   // dimensione e risoluzione della mappa (cambiano con la pista)
-const RES = 0.5;                       // scala degli sprite delle auto
 let TW = 170, HALF = TW / 2;   // larghezza della pista al traguardo (cambia con la pista)
 let WD=null;                    // mezza larghezza della pista punto per punto
 const KMH = 0.32, VMAX = 585;
