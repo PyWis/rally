@@ -255,7 +255,8 @@ function engineRoll(c,n){
 function engineFail(c){
   c.out=true; c.outT=0; c.engine=true; c.pit=null;
   puff(c.x,c.y,'#555',16,90,1.4,10);
-  const z=ZONES.find(z=>Math.hypot(c.x-z.x,c.y-z.y)<z.r);
+  const noNeut=MAP.noSC&&MAP.noRed;
+  const z=noNeut?null:ZONES.find(z=>Math.hypot(c.x-z.x,c.y-z.y)<z.r);
   showMsg((c===player?'Motore rotto!':c.name+': motore rotto')+(z?' · '+z.name:''),2.4,true);
   // regola della pista "engineNeutralize": ogni guasto porta safety car o bandiera rossa, ovunque avvenga
   const zz=z||(MAP.engineNeutralize?{name:(c===player?'la tua auto':c.name)+' ferma in pista'}:null);
@@ -274,6 +275,7 @@ function engineFail(c){
 function deploySC(z,laps){
   if(state==='pause'){setTimeout(()=>deploySC(z,laps),500);return;}
   if(state!=='race'||SC||chequered) return;
+  if(MAP.noSC&&MAP.noRed){ for(const c of cars) c.hold=false; return; }   // regola della pista: la gara non si neutralizza mai
   // ultimo giro dopo una safety car arrivata in fondo alla gara: non può rientrare in pista
   if(scFinal){ for(const c of cars) c.hold=false; return; }
   if(MAP.noSC){ redFlag(z); return; }   // regola della pista: niente safety car, ogni neutralizzazione è bandiera rossa
@@ -344,9 +346,28 @@ function autoSCCheck(){
   if(!SC||!player||player.out||player.finished||state==='redflag'){ autoSC=false; if(!SC&&player&&!player.out&&!player.finished) showMsg('Safety car rientrata: guida tu',2,true); return; }
   if(state==='race'&&autoSCDone()){ autoSC=false; for(const k in input) input[k]=false; showMsg('Ultima curva: tocca a te, si riparte!',2.2,true); }
 }
+// ================= eliminazione (Luna Park) =================
+// ogni volta che il primo completa un giro, l’ultima auto in gara è eliminata; ci si ferma quando ne restano "knockout".
+// Chi è eliminato è classificato (e prende i punti) nella posizione in cui si trovava; i ritirati finiscono dietro.
+let elimLap=0, elimN=0;
+const liveCars=()=>ORDER.filter(c=>!c.out&&!c.gone&&!c.finished);
+const knockoutOn=()=>!!(MAP&&MAP.knockout)&&!SESSION;
+function knockoutTick(){
+  if(!knockoutOn()||state!=='race'||chequered||finishCount>0) return;
+  const live=liveCars(), lead=live[0]; if(!lead||lead.laps<=elimLap) return;
+  elimLap=lead.laps;
+  if(live.length<=MAP.knockout) return;
+  const c=live[live.length-1];
+  c.elim=++elimN; c.elimPos=live.length; c.elimLap=c.laps+1;
+  Object.assign(c,{out:true,outT:0,pit:null,air:0,sink:0,penalty:0,flag:false,wantPit:false,hold:false});
+  puff(c.x,c.y,'#ffd23f',14,140,0.7,6);
+  showMsg(c===player?'Eliminato: eri ultimo':c.name+' eliminata: era ultima',2.2,true);
+  if(c===player) sfxBeep(220,0.35);
+}
 function redFlag(z){
   if(state==='pause'){setTimeout(()=>redFlag(z),500);return;}
   if(state!=='race'||chequered) return;
+  if(MAP.noRed){ deploySC(z); return; }   // regola della pista: mai bandiera rossa, al suo posto la safety car
   SC=null; autoSC=false; for(const c of cars) c.unlap=false; state='redflag'; redT=8; redReason='';   // il tempo per scegliere le gomme al pannello dei box
   if(player) player.rfChoice=player.tyre;
   showMsg('Bandiera rossa · '+z.name+' · scegli le gomme',3.5,true);

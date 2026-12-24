@@ -45,7 +45,7 @@ function updateHud(dt){
   hud.dmgBar.style.background=player.dmg<40?'#3fc35a':player.dmg<75?'#ffd23f':'#e8322f';
   setText(hud.wx,raining?(heavyRain?'Doppia pioggia':'Pioggia'):MAP.ice?'Ghiaccio':MAP.gravity?'Gravità ridotta':MAP.night?'Notte serena':'Sereno'); hud.wx.classList.toggle('rain',raining||!!MAP.ice);
   const fc=raining?null:forecasts.find(f=>f.issued&&!f.done);
-  setText(hud.fc,fc?'Previsione: pioggia '+inLaps(fcLaps(fc)):'');
+  setText(hud.fc,[WIND?'Vento da '+windName()+' · '+Math.round(WIND.f)+' km/h':'',fc?'Previsione: pioggia '+inLaps(fcLaps(fc)):''].filter(Boolean).join(' · '));
   hud.wearPct.textContent=Math.round(player.wear)+'%'; hud.wearBar.style.width=player.wear+'%';
   const ty=TYRES[player.tyre]; hud.tyreK.textContent=ty.name; hud.tyreK.style.color=ty.color;
   // pannello dei box: alla sosta, e in bandiera rossa prima della ripartenza (solo gomme)
@@ -85,11 +85,17 @@ function updateHud(dt){
   else if(SC&&!player.out&&!player.finished) stx='<span class="sc">Safety car · niente sorpassi · K modalità veloce</span>';
   else if(player.flag&&!player.out) stx='<span class="warn"><i class="flag"></i>Rientra ai box</span>';
   else if(SESSION&&state==='race'&&!player.finished) stx=sessionStatus(st);
+  else if(koRisk(st)) stx='<span class="warn">Ultimo: eliminato se il primo chiude il giro</span>';
   else if(state==='race'&&!player.finished&&(stintStatus(player)||player.emap>0)) stx=[stintStatus(player),player.emap>0?'Mappa aggressiva · '+(player.emap>1?player.emap+' giri':'1 giro'):''].filter(Boolean).join(' · ');
   else if(state==='race'&&!player.finished&&!SESSION&&((player.tlWarn|0)>0||(player.sg|0)>0)) stx='<span class="warn">Limiti della pista · avvisi '+(player.tlWarn|0)+'/'+TL_MAX_WARN+(player.sg?' · stop and go '+player.sg+'/'+SG_MAX:'')+'</span>';
   else if(state==='race'&&!player.finished&&(player.boost>0||player.tow)) stx=[player.boost>0?'Boost +'+player.boost+'%':'',player.tow?'Scia':''].filter(Boolean).join(' · ');
   if(hud.status._v!==stx){hud.status.innerHTML=stx; hud.status._v=stx;}
   boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=gapsHTML(); if(endShown&&finLive) $('finList').innerHTML=standingsHTML(true);}
+}
+// Luna Park: sei l’ultimo in gara e al prossimo passaggio del primo verresti eliminato
+function koRisk(st){
+  if(!knockoutOn()||state!=='race'||player.out||player.finished||finishCount>0||chequered||(!TIMED&&LAPS-st[0].laps<=1)) return false;
+  const live=st.filter(c=>!c.out&&!c.gone&&!c.finished); return live.length>MAP.knockout&&live[live.length-1]===player;
 }
 function gapStr(a,b){
   if(!a.finished&&!b.finished){
@@ -104,7 +110,7 @@ function gapsHTML(){
   if(SESSION) return sessionBoardHTML();
   const st=standings(), pi=st.indexOf(player);
   const last=c=>c.lapTimes.length?fmt(c.lapTimes[c.lapTimes.length-1]):'–';
-  const stat=c=>c.out?(c.dsq?'sq.':'rit.'):c.pit?'box':null;
+  const stat=c=>c.out?(c.dsq?'sq.':c.elim?'elim.':'rit.'):c.pit?'box':null;
   const fmtG=(g,sign)=>g==null?'–':sign+g;
   const row=(i,val,me)=>{const c=st[i];return '<li class="'+(me?'me':'')+'"><i style="background:'+c.col.body+'"></i>'+(i+1)+'. '+nameOf(c)+'<span>'+val+'</span></li>';};
   let h='<li class="hd">Posizioni</li>';
@@ -122,7 +128,7 @@ function gapsHTML(){
 function showFinish(){
   if(GP){ gpRaceFinish(); return; }
   endShown=true; finLive=true;
-  $('againBtn').textContent='Corri di nuovo'; $('gpNext').hidden=true; $('gpTyreBox').hidden=true; $('hofEntry').hidden=true;
+  $('againBtn').textContent='Corri di nuovo'; $('gpNext').hidden=true; $('gpTyreBox').hidden=true; $('hofEntry').hidden=true; $('pickFin').hidden=true;
   SAVE.played[MAP.id]=true; store();
   // vittoria in una gara singola: conta per gli sblocchi (pista, gara, difficoltà)
   let unl=[];
@@ -132,15 +138,15 @@ function showFinish(){
     countRun(MODE_KEY,diffSel);
     if(LIC&&!LIC.done) licResult(iWon);
     unl=newUnlocks(before); }
-  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:(LIC?'Gara licenza '+DIFFS[LIC.diff].name+' · ':'')+MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[diffSel].name;
-  $('finTitle').textContent=player.out?(player.dsq?'Bandiera nera':player.engine?'Motore rotto':'Auto distrutta'):(player.finishPos===1?'Vittoria!':'Traguardo!');
-  $('finText').innerHTML=(player.out
+  $('finSub').textContent=CH?'Classic · gara '+(raceRound+1)+' di '+chLen(CH)+' · '+MAP.name:(LIC?'Gara licenza '+licName()+' · ':'')+MAP.name+' · '+modeName(MODE_KEY)+' · '+DIFFS[LIC?LIC.diff:diffSel].name;
+  $('finTitle').textContent=player.elim?'Eliminato':player.out?(player.dsq?'Bandiera nera':player.engine?'Motore rotto':'Auto distrutta'):(player.finishPos===1?'Vittoria!':'Traguardo!');
+  $('finText').innerHTML=(player.elim?'Eri ultimo quando il primo ha chiuso il giro: eliminato al giro '+player.elimLap+(TIMED?'':' di '+LAPS)+', '+player.elimPos+'° in quel momento.':player.out
     ?(player.dsq?'Squalificato al giro ':'Ritirata al giro ')+lapLabel(player)+(TIMED?'.':' di '+LAPS+'.')
     :player.finishPos+'° posto in '+fmt(player.finishTime)+' · giro migliore '+fmt(player.best)+' · soste ai box '+player.stops)
     +(raceNewRecord?' · nuovo record del giro!':'')
     +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando assegni i punti.':'')
-    +(LIC?(iWon?' Licenza '+DIFFS[LIC.diff].name+' superata!'+(LIC.diff==='gold'?' ('+Math.min(licWon('gold'),PLAT_WINS)+'/'+PLAT_WINS+' per la Platinum)':'')
-      :' Licenza non superata: per riprovare corri altre '+LIC_RUNS+' gare '+DIFFS[LIC.diff].name+'.'):'')
+    +(LIC?(iWon?' Licenza '+licName()+' superata!'+(LIC.diff==='gold'&&!LIC.intl?' ('+Math.min(licWon('gold'),PLAT_WINS)+'/'+PLAT_WINS+' per la Platinum)':'')
+      :(LIC.intl?' Licenza non superata: puoi riprovare finché i GP internazionali sono aperti.':' Licenza non superata: per riprovare corri altre '+LIC_RUNS+' gare '+DIFFS[LIC.diff].name+'.')):'')
     +(unl.length?' Sbloccato: '+unl.join(', ')+'.':'');
   $('finList').innerHTML=standingsHTML(true);
   $('finListLbl').hidden=true; $('finList2Lbl').hidden=true; $('finList2').hidden=true;
@@ -178,6 +184,8 @@ function update(dt){
       collideCars();
     }
   }
+  if(state==='race') windTick(dt);
+  knockoutTick();
   if(SESSION&&state==='race') sessionTick();
   if(state==='race') for(const c of cars) stintTick(c);
   if(state==='race'&&!SESSION) checkPileup(dt);
@@ -353,7 +361,7 @@ function render(){
     const k=c.sink>0?Math.max(0.2,c.sink/0.9):1;
     ctx.globalAlpha=c.out?(c.hold?1:Math.max(0,1-Math.max(0,c.outT-(c.engine?5:2)))):k;
     paintCar(ctx,c.spr,c.x,c.y,c.a,k*(1+0.4*airH(c)),c.steer||0,c.braking&&!c.out&&!c.pit);   // in volo l’auto sembra più grande
-    if(c.out){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);ctx.fillStyle='rgba(20,15,10,.6)';ctx.beginPath();ctx.roundRect(-20,-10,40,20,4);ctx.fill();ctx.restore();}
+    if(c.out&&!c.elim){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);ctx.fillStyle='rgba(20,15,10,.6)';ctx.beginPath();ctx.roundRect(-20,-10,40,20,4);ctx.fill();ctx.restore();}
     ctx.globalAlpha=1;
   }
   if(SC){
@@ -370,6 +378,8 @@ function render(){
 
   if(!fxLow) drawClouds(ctx,left,top,vw,vh,now);
   if(MAP.night) drawNight(left,top,vw,vh,scale,drawList);
+  if(MAP.aurora) drawAurora(ctx,cv.width,cv.height,now);
+  if(WIND) drawWind(ctx,cv.width,cv.height,scale);
 
   if(rainLevel>0.01){
     ctx.setTransform(1,0,0,1,0,0);

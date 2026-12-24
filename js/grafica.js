@@ -204,6 +204,32 @@ function drawClouds(g,left,top,vw,vh,t){
     if(x<left+vw&&x+s*1.3>left&&y<top+vh&&y+s>top) g.drawImage(CLOUD,x,y,s*1.3,s); }
   g.globalAlpha=1;
 }
+// aurora boreale ("aurora":true): veli verdi, azzurri e viola che ondeggiano sopra la scena, disegnati a colonne sfumate
+const VEILS=[['40,255,150',-0.02,0.5,1.3,0.11],['60,200,255',0.36,0.42,1.7,-0.08],['170,80,255',0.62,0.46,1.1,0.09]].map(v=>{
+  const c=document.createElement('canvas'); c.width=1; c.height=128; const q=c.getContext('2d'), gr=q.createLinearGradient(0,0,0,128);
+  gr.addColorStop(0,'rgba('+v[0]+',0)'); gr.addColorStop(0.3,'rgba('+v[0]+',.26)'); gr.addColorStop(1,'rgba('+v[0]+',0)'); q.fillStyle=gr; q.fillRect(0,0,1,128); return [c,...v.slice(1)]; });
+function drawAurora(g,cw,ch,t){
+  const n=96; g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='lighter';
+  for(const [c,y0,h,k,v] of VEILS) for(let i=0;i<n;i++){
+    const u=i/n, x=Math.round(cw*u), x1=Math.round(cw*(i+1)/n), y=ch*(y0+0.07*Math.sin(u*6.3*k+t*v*6)+0.035*Math.sin(u*11+t*v*9));
+    g.globalAlpha=0.5+0.3*Math.sin(u*19*k+t*1.1)+0.2*Math.sin(u*43+t*0.7*k); g.drawImage(c,x,y,x1-x,ch*h);
+  }
+  g.globalAlpha=1; g.globalCompositeOperation='source-over';
+}
+// vento: scie chiare che corrono nella direzione in cui soffia
+const GUSTS=[]; for(let i=0;i<46;i++) GUSTS.push({x:Math.random(),y:Math.random(),s:0.7+Math.random()*0.7,l:26+Math.random()*50});
+let gustT=0;
+function drawWind(g,cw,ch,scale){
+  const n=performance.now()/1000, dt=state==='pause'?0:Math.min(0.05,n-gustT); gustT=n;
+  const ux=Math.cos(WIND.a), uy=Math.sin(WIND.a), v=WIND.f*9*scale;
+  g.setTransform(1,0,0,1,0,0); g.lineCap='round'; g.lineWidth=1.6*scale;
+  g.strokeStyle='rgba(255,255,255,'+Math.min(0.42,0.1+WIND.f/160).toFixed(3)+')'; g.beginPath();
+  for(const q of GUSTS){
+    q.x=(q.x+ux*v*q.s*dt/cw+1)%1; q.y=(q.y+uy*v*q.s*dt/ch+1)%1;
+    const x=q.x*cw, y=q.y*ch, l=q.l*scale; g.moveTo(x,y); g.lineTo(x-ux*l,y-uy*l);
+  }
+  g.stroke();
+}
 const VIG=document.createElement('canvas');
 function drawVignette(g,cw,ch){
   const vw=Math.ceil(cw/4), vh=Math.ceil(ch/4);

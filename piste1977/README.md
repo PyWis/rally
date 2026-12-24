@@ -8,11 +8,12 @@ allora un errore 404 per quel file: è innocuo).
 
 - Servono **almeno 12 piste normali**, altrimenti il gioco mostra un avviso e non parte.
 - I numeri devono essere **consecutivi**: se manca `pista7.js`, `pista8.js` e le successive non vengono caricate.
-- Per aggiungere una pista crea il file con il numero successivo (es. `pista13.js`) e aggiorna `piste:` in `elenco.js`
+- Per aggiungere una pista crea il file con il numero successivo (es. `pista23.js`) e aggiorna `piste:` in `elenco.js`
   (per una finale, `finali:`).
-- I campionati (Classic, Gran Premio, Endurance) si corrono su tutte le piste.
+- I campionati (Classic, Gran Premio, Endurance) si corrono su 3, 6, 12 piste estratte a sorte o su tutte.
 - Le piste finali non compaiono nell'elenco delle piste: ognuna diventa un **GP internazionale** (oggi Sydney,
-  Buenos Aires e Londra notturna), con un suo pulsante nel menu e le stesse regole (si aprono vincendo l'Endurance).
+  Buenos Aires, Londra notturna e Roma), con un suo pulsante nel menu e le stesse regole (si aprono vincendo l'Endurance).
+  Il campionato Internazionale si corre su tutte le finali.
 
 Il gioco va aperto dalla cartella che contiene anche `piste1977/`, `js/`, `css/` e `fonts/`. La versione 1976 usa ancora la cartella `piste/`. Funziona sia aprendo il file dal disco sia da un server web.
 
@@ -49,6 +50,11 @@ RallyPiste.add({
   lava:true,                         // laghi e fiume diventano lava (colora colors.water): chi ci finisce si ritira
   jump:{wp:17,dmg:12},               // trampolino al waypoint wp: l'auto vola senza controllo, all'atterraggio danni +dmg%
   fullRepair:true,                   // ai box la riparazione completa è obbligatoria
+  noRed:true,                        // mai bandiera rossa: ogni neutralizzazione è safety car. Con noSC la gara non si neutralizza mai
+  knockout:6,                        // a ogni giro del primo l'ultima auto è eliminata, finché ne restano 6
+  wind:{a:90,da:35,v:22,gust:34},    // vento: direzione in gradi (o quella opposta), oscillazione, forza, raffiche (px al secondo)
+  deck:150,                          // passerella: oltre 150 px dal bordo della pista c'è il vuoto (si cade e si riparte)
+  aurora:true,                       // veli dell'aurora boreale sopra la scena (da usare con night)
   softOnly:true,                     // niente gomme dure: solo morbide, set illimitati
   gravity:0.55,                      // gravità ridotta: meno grip e frenata, curve più lente (usa rain:{none:true})
   night:true,                        // gara di notte: fari delle auto e lampioni lungo la pista
@@ -59,9 +65,10 @@ RallyPiste.add({
                                      // meteo che cambia ogni ora (ora reale): ogni ora sceglie un profilo
 
   // funzioni della pista
+  blocks:[{x,y,w,h,c}],              // edifici messi a mano (hangar, terminal); tall:false per il tetto a falde
   obstacles:[{x,y,r}],               // ostacoli circolari in più (es. il faro)
   clear:[{x,y,r}],                   // zone dove non si mettono alberi né case
-  ground(w,api){ … }                 // disegni sotto la pista (api = {R, colors, map, W, H})
+  ground(w,api){ … }                 // disegni sotto la pista (api = {R, colors, map, W, H, T, WD, HID, pit})
   decor(w,api){ … }                  // disegni propri, sul canvas del mondo (coordinate del mondo);
                                      // api = {R: generatore casuale della pista, colors, map}
 });

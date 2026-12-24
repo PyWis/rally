@@ -138,6 +138,7 @@ function beginRace(o){
   SESSION=o.session||null;
   TIMED=o.laps==='time'; LAPS=(TIMED||SESSION)?9999:o.laps; MODE_KEY=o.modeKey; raceRound=CH?CH.round:0;
   chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear(); scOver=false; scFinal=false; gridLap=0; scEndLap=-1; autoSC=false;
+  windInit(); elimLap=0; elimN=0;
   rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
   const roster=o.roster.filter(r=>!o.active||o.active.includes(r.key));
   cars=roster.map((r,id)=>{const c=makeCar(id,r.team,r.name); c.key=r.key; if(!r.player) for(const k of AI_KEYS) c[k]=r[k]; return c;});

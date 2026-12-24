@@ -93,6 +93,14 @@
         <p id="ebText"></p>
         <div class="btns"><button class="go sm" id="ebGo">Continua</button><button class="go alt sm" id="ebQuit">Abbandona</button></div>
       </div>
+      <div class="banner" id="intlBanner" hidden>
+        <p id="ibText"></p>
+        <div class="btns"><button class="go sm" id="ibGo">Continua</button><button class="go alt sm" id="ibQuit">Abbandona</button></div>
+      </div>
+      <div class="banner" id="pickBanner" hidden>
+        <p>Hai vinto l’Endurance da 12 gare: scegli il GP internazionale da aprire per 7 giorni.</p>
+        <div class="btns pick" data-pickbox></div>
+      </div>
 
       <div class="mgrid">
         <div>
@@ -114,9 +122,22 @@
               <button class="opt" id="classicBtn" data-laps="classic" aria-pressed="false"><b><span class="lf">Campionato </span>Classic</b><small id="classicLock"></small><i class="ic ic-lock"></i></button>
               <button class="opt" id="fiaBtn" data-laps="fia" aria-pressed="false"><b><span class="lf">Campionato </span>Gran Premio</b><small id="fiaLock"></small><i class="ic ic-lock"></i></button>
               <button class="opt" id="enduBtn" data-laps="endu" aria-pressed="false"><b><span class="lf">Campionato </span>Endurance</b><small id="enduLock"></small><i class="ic ic-lock"></i></button>
-              <!-- GP internazionali (Sydney, Buenos Aires, Londra…): un pulsante per ogni pista finale, creato da js/menu.js -->
+              <button class="opt" id="intlChBtn" data-laps="intlch" aria-pressed="false"><b><span class="lf">Campionato </span>Internazionale</b><small id="intlChLock"></small><i class="ic ic-lock"></i></button>
+              <!-- GP internazionali (Sydney, Buenos Aires, Londra, Roma…): un pulsante per ogni pista finale, creato da js/menu.js -->
               <button class="opt" id="licBtn" data-laps="lic" aria-pressed="false"><b><span class="lf">Gara </span>Licenza</b><small id="licLock"></small><i class="ic ic-lock"></i></button>
+              <button class="opt" id="intlLicBtn" data-laps="intllic" aria-pressed="false"><b>Licenza Internazionale</b><small id="intlLicLock"></small><i class="ic ic-lock"></i></button>
             </div>
+          </section>
+
+          <section class="sec" id="chLenBlock" hidden>
+            <h2 class="sh">Numero di gare</h2>
+            <div class="opts four" role="group" aria-label="Numero di gare del campionato">
+              <button class="opt" type="button" data-chlen="3" aria-pressed="false"><b>3</b><em class="tag">a sorte</em></button>
+              <button class="opt" type="button" data-chlen="6" aria-pressed="false"><b>6</b><em class="tag">a sorte</em></button>
+              <button class="opt" type="button" data-chlen="12" aria-pressed="false"><b>12</b><em class="tag">a sorte</em></button>
+              <button class="opt" type="button" data-chlen="all" aria-pressed="true"><b>Tutte</b><em class="tag" id="chLenAll"></em></button>
+            </div>
+            <p class="dnote" id="chLenNote"></p>
           </section>
 
           <section class="sec" id="tyreBlock">
@@ -166,11 +187,14 @@
   <div class="it"><h3>Doppia pioggia</h3><p>Se la seconda pioggia comincia nello stesso giro della prima entra la safety car: finché è in pista si guida anche con le gomme da asciutto, il tempo di rientrare a montare quelle da pioggia.</p></div>
   <div class="it"><h3>Ammucchiate</h3><p>Se almeno 6 auto si toccano di continuo (21 contatti in 5 secondi), una su due volte una si ritira; in quel caso può entrare la safety car (20%). Dopo un ritiro, nessun altro fino al giro successivo. Non vale nei primi 5 secondi dopo il via.</p></div>
   <div class="it"><h3>Teleporter</h3><p>Su Matrix il portale d’entrata ti fa ricomparire al portale d’uscita, dall’altro lato della pista, con la stessa velocità: è parte obbligatoria del giro. Sul Vulcano il portale sotto il cratere ti riporta in valle, subito prima del traguardo.</p></div>
-  <div class="it"><h3>Incrocio</h3><p>Sul Circuito 8 la pista si incrocia a raso: chi passa sull’altro ramo può venirti addosso.</p></div>
+  <div class="it"><h3>Incrocio</h3><p>Sul Circuito 8 e al Luna Park la pista si incrocia a raso: chi passa sull’altro ramo può venirti addosso.</p></div>
   <div class="it"><h3>Lava</h3><p>Sul Vulcano il cratere, le pozze e la colata sono di lava: se ci finisci dentro ti ritiri.</p></div>
-  <div class="it"><h3>Salto</h3><p>Sul Monte Jump c’è un trampolino: in volo non puoi sterzare, accelerare né frenare, e all’atterraggio prendi il 12% di danni. Ai box la riparazione è sempre completa (16 secondi).</p></div>
-  <div class="it"><h3>Notte</h3><p>Su Notte e a Londra si vede solo dove arrivano i fari, i lampioni e le insegne.</p></div>
-  <div class="it"><h3>Gravità ridotta</h3><p>Sulla Luna l’aderenza in curva e la frenata sono quasi la metà: in rettilineo si va forte come sulla Terra, in curva no. Non piove mai.</p></div>
+  <div class="it"><h3>Salto</h3><p>Sul Monte Jump c’è un trampolino: in volo non puoi sterzare, accelerare né frenare, e all’atterraggio prendi il 12% di danni. Ai box la riparazione è sempre completa (16 secondi). Anche al Luna Park c’è un trampolino, ma costa solo il 6% e la riparazione si sceglie come sempre.</p></div>
+  <div class="it"><h3>Eliminazione</h3><p>Al Luna Park, ogni volta che il primo completa un giro, l’ultima auto in gara viene eliminata, oltre a quelle che si ritirano. Ci si ferma quando restano 6 auto. Chi è eliminato resta in classifica, e prende i punti, nella posizione che aveva; i ritirati finiscono dietro. Non vale nelle prove e in qualifica.</p></div>
+  <div class="it"><h3>Vento</h3><p>All’Aeroporto il vento soffia di traverso sui rettilinei lunghi, da nord o da sud secondo la gara, con le raffiche: ti sposta di lato, più forte quanto più vai veloce. Le scie bianche mostrano la direzione. Qui non c’è mai la bandiera rossa: ogni neutralizzazione è safety car, e in qualifica non arriva la doppia pioggia.</p></div>
+  <div class="it"><h3>Stazione orbitale</h3><p>Gravità ridotta e un teleporter obbligatorio. Oltre la passerella c’è il vuoto: chi ci cade viene rimesso in pista e perde tempo. Non piove mai e la gara non si ferma mai: niente safety car e niente bandiera rossa.</p></div>
+  <div class="it"><h3>Notte</h3><p>Su Notte, Aurora, Luna Park e a Londra si vede solo dove arrivano i fari, i lampioni e le insegne.</p></div>
+  <div class="it"><h3>Gravità ridotta</h3><p>Sulla Luna e sulla Stazione orbitale l’aderenza in curva e la frenata sono quasi la metà: in rettilineo si va forte come sulla Terra, in curva no. Non piove mai.</p></div>
   <div class="it"><h3>Salina</h3><p>Le gomme dure sono vietate: si corre solo con le morbide, senza limite di set.</p></div>
   <div class="it"><h3>Meteo della Foresta</h3><p>A ogni giro asciutto c’è il 50% di probabilità che cominci una pioggia di 2 giri e il 20% di una pioggia di 3 giri. A ogni giro che comincia già sotto la pioggia c’è il 33% di probabilità che arrivi anche una seconda pioggia, sempre di 1 solo giro: è la doppia pioggia.</p></div>
   <div class="it"><h3>Safety car</h3><p>Nei primi 3 secondi dopo il suo ingresso si rallenta ma si può ancora superare; poi niente sorpassi, ma un’auto che va sotto i 30 km/h si può superare, anche dagli avversari. Se entra nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, accompagna le auto al traguardo e rientra subito. Quando le auto sono allineate, le doppiate possono accelerare per sdoppiarsi e rimettersi in fondo alla fila. Con il tasto K (o il pulsante VELOCE sul telefono) attivi la modalità veloce: il computer guida la tua auto fino all’ultima curva prima della ripartenza (premi di nuovo K per riprendere prima).</p></div>
@@ -221,8 +245,12 @@
       <p class="lbl" id="finList2Lbl" hidden>Squadre</p>
       <ol class="standings" id="finList2" hidden></ol>
       <div id="hofEntry" hidden>
-        <p class="lbl">Hai vinto un GP internazionale: scrivi il tuo nome per la hall of fame</p>
+        <p class="lbl" id="hofLbl">Hai vinto un GP internazionale: scrivi il tuo nome per la hall of fame</p>
         <div class="hofrow"><input id="hofName" maxlength="18" autocomplete="off" placeholder="Il tuo nome" aria-label="Il tuo nome"><button class="go sm" id="hofSave">Salva</button></div>
+      </div>
+      <div id="pickFin" hidden>
+        <p class="lbl">Hai vinto con 12 gare: scegli il GP internazionale da aprire per 7 giorni</p>
+        <div class="btns pick" data-pickbox></div>
       </div>
       <div id="gpTyreBox" hidden>
         <p class="lbl">Gomme per la prossima sessione</p>
@@ -248,7 +276,7 @@
   <div class="card">
     <div class="cbody">
       <h1>Hall of fame</h1>
-      <p>I vincitori dei GP internazionali (Sydney, Buenos Aires, Londra).</p>
+      <p>I vincitori dei GP internazionali (Sydney, Buenos Aires, Londra, Roma) e i campioni Internazionali.</p>
       <ol class="standings" id="hofList"></ol>
     </div>
     <div class="btns"><button class="go alt" id="hofBack">Indietro</button></div>

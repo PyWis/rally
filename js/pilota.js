@@ -138,7 +138,7 @@ function physics(c,ctrl,dt){
 
   if(c.out){
     c.outT+=dt; const k=Math.exp(-3*dt); c.vx*=k; c.vy*=k; c.x+=c.vx*dt; c.y+=c.vy*dt;
-    if(Math.random()<0.25) puff(c.x,c.y,'#3a3a3a',1,30,1.4,10);
+    if(!c.elim&&Math.random()<0.25) puff(c.x,c.y,'#3a3a3a',1,30,1.4,10);
     if(c.outT>(c.engine?6:3)&&!c.hold) c.gone=true;
     return;
   }
@@ -150,8 +150,8 @@ function physics(c,ctrl,dt){
   }
   if(surf===4&&MAP.lava&&drive){ lavaOut(c); return; }   // Vulcano: nella lava ci si ritira
   if(surf===4){
-    c.sink=0.9; puff(c.x,c.y,'#e6f2ff',26,180,0.7,8);
-    if(c===player){cam.shake=6; showMsg('Splash!',1); sfxHit(8);}
+    c.sink=0.9; puff(c.x,c.y,MAP.deck?'#5c6c9c':'#e6f2ff',26,180,0.7,8);
+    if(c===player){cam.shake=6; showMsg(MAP.deck?'Nel vuoto!':'Splash!',1); sfxHit(8);}
     return;
   }
 
@@ -187,6 +187,11 @@ function physics(c,ctrl,dt){
 
   c.vx=fx*vf-fy*vl; c.vy=fy*vf+fx*vl;
   c.x+=c.vx*dt; c.y+=c.vy*dt;
+  if(WIND&&drive){   // vento: di lato sposta l’auto (di più in velocità), davanti o dietro la frena o la spinge
+    const k=Math.min(1,Math.abs(vf)/300), side=-WIND.x*fy+WIND.y*fx, along=WIND.x*fx+WIND.y*fy;
+    c.x+=-fy*side*k*dt; c.y+=fx*side*k*dt;
+    c.vx+=fx*along*k*dt; c.vy+=fy*along*k*dt;
+  }
 
   const hitSeen=new Set();
   gridQuery(c.x,c.y,o=>{
