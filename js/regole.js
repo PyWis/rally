@@ -359,7 +359,15 @@ function scExtra(lead){
   SC.rolled=true;
   if((SC.aligned&&scLined())||Math.random()>=1/3) return;
   SC.minEnd=to; SC.short=false;
-  showMsg('La vettura non è ancora stata rimossa: un altro giro di safety car',2.8,true);
+  // nel giro in più le doppiate possono sempre sdoppiarsi, anche se la fila non è mai stata allineata:
+  // quelle dietro al primo e quelle finite tra lui e la safety car
+  const lp=progOf(lead), sL=carS(lead), gSC=relS(SC.s-sL); let any=false;
+  for(const c of cars){
+    if(!scLive(c)||c===lead) continue;
+    const g=relS(carS(c)-sL), between=g>0&&g<gSC&&progOf(c)<lp-N/2;
+    if(progOf(c)<lp-N||between){ c.unlap=true; any=true; }
+  }
+  showMsg('La vettura non è ancora stata rimossa: un altro giro di safety car'+(player&&player.unlap?' · sei doppiato: puoi sdoppiarti':any?' · le doppiate possono sdoppiarsi':''),2.8,true);
 }
 function scUnlap(lead){
   scHead();
