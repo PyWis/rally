@@ -529,7 +529,8 @@ function rollStart(order,uneven,pen){
   let s=S[F]-45;   // fila indiana dietro il traguardo, già in movimento
   for(const c of order){
     while(HID[pointAt(s,0).i]) s-=20;   // il tratto del teleporter non c’è
-    const off=c.laps<lap?HALF*0.5:0, p=pointAt(s,off), t=T[p.i]; let d=p.i-F;   // le doppiate già di lato, per passare if(d>N/2) d-=N; if(d<-N/2) d+=N;
+    // le doppiate partono già di lato, per passare
+    const off=c.laps<lap?HALF*0.5:0, p=pointAt(s,off), t=T[p.i]; let d=p.i-F; if(d>N/2) d-=N; if(d<-N/2) d+=N;
     Object.assign(c,{x:p.x,y:p.y,a:Math.atan2(t.ty,t.tx),vx:t.tx*220,vy:t.ty*220,lastIdx:p.i,progress:d,lane:off,laneBase:off||c.laneBase});
     c.near=nearestTrack(c.x,c.y,p.i); s-=SC_GAP-10;
   }
