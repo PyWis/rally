@@ -143,6 +143,7 @@ function showFinish(){
   $('finText').innerHTML=(player.elim?'Eri ultimo quando il primo ha chiuso il giro: eliminato al giro '+player.elimLap+(TIMED?'':' di '+LAPS)+', '+player.elimPos+'° in quel momento.':player.out
     ?(player.dsq?'Squalificato al giro ':'Ritirata al giro ')+lapLabel(player)+(TIMED?'.':' di '+LAPS+'.')
     :player.finishPos+'° posto in '+fmt(player.finishTime)+' · giro migliore '+fmt(player.best)+' · soste ai box '+player.stops)
+    +(redEnd?' · gara chiusa con la bandiera rossa per doppia pioggia':'')
     +(raceNewRecord?' · nuovo record del giro!':'')
     +(CH?' Le auto ancora in pista vengono classificate nella posizione in cui si trovano quando assegni i punti.':'')
     +(LIC?(iWon?' Licenza '+licName()+' superata!'+(LIC.diff==='gold'&&!LIC.intl?' ('+Math.min(licWon('gold'),PLAT_WINS)+'/'+PLAT_WINS+' per la Platinum)':'')
@@ -244,12 +245,14 @@ function update(dt){
         const sameLap=starts.some((l,i)=>starts.indexOf(l)!==i);
         // regola della pista "scOnDouble" (Costa): sempre, e se la safety car è già in pista resta fuori almeno un giro intero
         const always=!!(MAP.rain&&MAP.rain.scOnDouble);
-        if(heavy&&(sameLap||always)&&!SESSION&&!chequered){
+        const first=ORDER.find(c=>!c.out&&!c.gone);
+        if(heavy&&always&&!SESSION&&first&&(finishCount>0||lastLap(first))){ redFlagEnd(); }   // all’ultimo giro la gara finisce qui
+        else if(heavy&&(sameLap||always)&&!SESSION&&!chequered){
           const had=!!SC; deploySC({name:'doppia pioggia'});
           if(SC){ SC.rain=true; rainNeutral=true; const ld=ORDER.find(c=>!c.out&&!c.gone); if(had&&always&&ld) SC.endLaps=Math.max(SC.endLaps,ld.laps+2); }
           else rainNeutral=false;
         }
-        showMsg(heavy?(rainNeutral?'Doppia pioggia! Safety car: rientra a cambiare le gomme':'Doppia pioggia! Con le gomme da asciutto non si sterza'):'La pioggia cala',2.6,true);}
+        if(!redEnd) showMsg(heavy?(rainNeutral?'Doppia pioggia! Safety car: rientra a cambiare le gomme':'Doppia pioggia! Con le gomme da asciutto non si sterza'):'La pioggia cala',2.6,true);}
     }
     if(NEUTRAL&&!NEUTRAL.done&&!chequered&&leadProg>=NEUTRAL.at){
       NEUTRAL.done=true; const z=ZONES.length?ZONES[(Math.random()*ZONES.length)|0]:{name:'incidente'};

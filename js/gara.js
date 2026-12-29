@@ -15,6 +15,7 @@ const RACE_SECS=24*60, BOOST_MAX=14;   // boost dell’ultimo classificato, qual
 let endT=0, endShown=false, finLive=false, boardT=0, lastBeep=0;
 let rainPlan=null, raining=false, rainLevel=0, forecasts=[], leadProg=0;
 let heavyRain=false, heavyLevel=0;   // doppia pioggia: due piogge attive insieme
+let redEnd=false;        // gara chiusa in anticipo dalla bandiera rossa (Costa: doppia pioggia all’ultimo giro)
 let rainStart=false;     // si parte già sotto la doppia pioggia: la safety car entra al via
 let rainNeutral=false;   // safety car per la doppia pioggia: con gomme da asciutto si guida lo stesso fino al cambio gomme
 let goT=0, contacts=[], pairT=new Map(), pileT=0, pileBlock=0;   // ammucchiate: contatti tra auto registrati dopo il via
@@ -84,7 +85,7 @@ function planRain(){
 //     a ogni giro che comincia già sotto la pioggia probabilità "double" di una seconda pioggia di doubleLaps giri (doppia pioggia)
 //   hourly:[{name, …regola},…]: ogni ora di orologio vale una delle regole della lista (vedi hourWeather in js/base.js)
 //   burst:{chance,laps,start}: con probabilità "chance" doppia pioggia improvvisa (mai annunciata) di "laps" giri, dalla partenza con probabilità "start"
-//   scOnDouble:true: il primo giro di ogni doppia pioggia è sempre sotto safety car
+//   scOnDouble:true: il primo giro di ogni doppia pioggia è sempre sotto safety car; se comincia all’ultimo giro, bandiera rossa e gara finita
 function planTrackRain(quali){
   const r=hourWeather(MAP)||MAP.rain, out=[]; if(!r||r.none) return out;
   const nl=TIMED?28:LAPS;
@@ -146,7 +147,7 @@ function beginRace(o){
   TIMED=o.laps==='time'; LAPS=(TIMED||SESSION)?9999:o.laps; MODE_KEY=o.modeKey; raceRound=CH?CH.round:0;
   chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear(); scOver=false; scFinal=false; gridLap=0; scEndLap=-1; autoSC=false;
   windInit(); elimLap=0; elimN=0;
-  rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
+  redEnd=false; rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
   const roster=o.roster.filter(r=>!o.active||o.active.includes(r.key));
   cars=roster.map((r,id)=>{const c=makeCar(id,r.team,r.name); c.key=r.key; if(!r.player) for(const k of AI_KEYS) c[k]=r[k]; return c;});
   player=cars.find(c=>c.key==='tu')||null;

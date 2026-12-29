@@ -22,7 +22,7 @@ I dati vengono dai file in `piste1977/` (formato dei campi: `piste1977/README.md
 | Pista | Regole speciali |
 |---|---|
 | **Valle** | Ogni guasto al motore neutralizza la gara (safety car o bandiera rossa), ovunque si fermi l'auto; se la safety car è già in pista, resta fuori altri 2 giri. Laghi e fiume: chi ci finisce dentro affonda. |
-| **Costa** | In ogni gara 5% di probabilità di una doppia pioggia improvvisa (mai annunciata) di 4 giri, una volta su due dalla partenza; si aggiunge alla pioggia di base. Il primo giro sotto la doppia pioggia è sempre dietro la safety car, per cambiare le gomme. In qualifica la doppia pioggia (stessa probabilità, mai dal primo istante) porta la bandiera rossa. |
+| **Costa** | In ogni gara 5% di probabilità di una doppia pioggia improvvisa (mai annunciata) di 4 giri, una volta su due dalla partenza; si aggiunge alla pioggia di base. Il primo giro sotto la doppia pioggia è sempre dietro la safety car, per cambiare le gomme. Se comincia all'ultimo giro del primo (o dopo il suo arrivo): bandiera rossa e gara finita subito, con le posizioni di quel momento; le penalità da scontare diventano tempo perso. In qualifica la doppia pioggia (stessa probabilità, mai dal primo istante) porta la bandiera rossa. |
 | **Colli** | 3 giri di pioggia in ogni gara, in un momento estratto a sorte. Resta possibile anche la pioggia di base, quindi può arrivare la doppia pioggia. |
 | **Capitol** | Città con barriere e strade larghe (230 px). Niente pioggia di base: 2 possibili piogge da 9 giri, ognuna al 50%; se si sovrappongono c'è la doppia pioggia. |
 | **Deserto** | Non piove mai. |

@@ -3,7 +3,7 @@
 "use strict";
 // ================= danni =================
 function hit(c,impact,x,y,side){
-  if(c.out||c.hitCd>0||state!=='race'||impact<90) return;
+  if(redEnd||c.out||c.hitCd>0||state!=='race'||impact<90) return;
   const pct=side?(Math.random()<0.5?0:1)                      // urto laterale tra auto: 0% o 1%
                :Math.round(5+16*Math.min(1,(impact-90)/360)); // altrimenti da 5% a 21% secondo la violenza
   c.hitCd=0.45; damage(c,pct,x,y);
@@ -429,6 +429,17 @@ function redFlag(z){
   if(player) player.rfChoice=player.tyre;
   showMsg('Bandiera rossa · '+z.name+' · scegli le gomme',3.5,true);
 }
+// bandiera rossa che chiude subito la gara: conta la posizione in pista in quel momento.
+// Chi ha penalità da scontare non può più farlo: i 10 (o 25) secondi diventano strada persa, in base al suo giro migliore
+function redFlagEnd(){
+  redEnd=true; chequered=true; SC=null; autoSC=false; rainNeutral=true;   // rainNeutral: chi rallenta con le gomme da asciutto non si ritira
+  const secs=c=>{ const n=c.penalty||(c.pit&&!c.pit.served?c.pit.penalty:0)||0; return n>1?PEN2_TIME:n?PIT_TIME:0; };
+  const val=c=>progOf(c)-secs(c)*N/(isFinite(c.best)?c.best:45);
+  const live=cars.filter(c=>!c.out&&!c.gone&&!c.finished).map(c=>({c,v:val(c)})).sort((a,b)=>b.v-a.v);
+  for(const {c} of live){ c.penalty=0; c.unlap=false; c.redEnd=true; finishCar(c); }
+  for(const k in input) input[k]=false;
+  showMsg('Bandiera rossa: doppia pioggia all’ultimo giro · la gara finisce qui',3.5,true);
+}
 // le due piogge insieme: pista allagata, bandiera rossa.
 // La pioggia normale si esaurisce, resta quella fissa della pista; si riparte dalla griglia con gomme da pioggia.
 function flood(){
@@ -576,7 +587,7 @@ function finishCar(c){
   if(c===player&&SESSION) showMsg('Sessione conclusa · '+fmt(c.fbest),2.2,true);
   else if(c===player){
     showMsg(c.finishPos===1?'Vittoria!':c.finishPos+'° posto',2.5);
-    if(!TIMED){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
+    if(!TIMED&&!redEnd){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
   }
 }
 function lastLap(c){

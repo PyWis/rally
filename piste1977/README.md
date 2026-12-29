@@ -69,7 +69,8 @@ RallyPiste.add({
                                      // meteo che cambia ogni ora (ora reale): ogni ora sceglie un profilo
 
   rain:{burst:{chance:0.05,laps:4,start:0.5},scOnDouble:true},   // doppia pioggia improvvisa di 4 giri (start: probabilità che sia dalla partenza);
-                                     // scOnDouble: il primo giro di ogni doppia pioggia è sempre sotto safety car
+                                     // scOnDouble: il primo giro di ogni doppia pioggia è sempre sotto safety car;
+                                     // se comincia all'ultimo giro, bandiera rossa e gara finita subito
 
   // funzioni della pista
   blocks:[{x,y,w,h,c}],              // edifici messi a mano (hangar, terminal); tall:false per il tetto a falde

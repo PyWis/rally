@@ -4,6 +4,7 @@
 // ================= classifica =================
 function score(c){
   if(SESSION) return -(c.dsq?2e6+c.slot:isFinite(c.fbest)?c.fbest:1e6+c.slot);   // sessioni a tempo: conta il giro migliore, gli squalificati in fondo
+  if(c.finished&&redEnd) return 1e9-c.finishPos;   // gara chiusa dalla bandiera rossa: vale l’ordine di quel momento
   if(c.finished) return 1e9+c.laps*1e5-c.finishTime;
   const p=c.laps*N+c.progress;
   if(c.elim) return -5e6+c.elim;   // eliminato dal regolamento: dietro a chi corre, davanti ai ritirati
@@ -17,7 +18,7 @@ function standingsHTML(full){
   return st.map((c,i)=>{
     let r;
     if(c.finished){const dl=win.laps-c.laps;
-      r=(c===win)?fmt(c.finishTime):dl>0?'+'+dl+(dl>1?' giri':' giro'):'+'+fmt(c.finishTime-win.finishTime);}
+      r=(c===win)?fmt(c.finishTime):c.redEnd?'bandiera rossa':dl>0?'+'+dl+(dl>1?' giri':' giro'):'+'+fmt(c.finishTime-win.finishTime);}
     else if(c.out) r=c.dsq?'squalificata':c.elim?'eliminata':'ritirata';
     else r=c.pit?'ai box':'in gara, giro '+lapLabel(c);
     if(full&&c.stops) r+=' · box '+c.stops;
