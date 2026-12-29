@@ -27,6 +27,7 @@ const particles=[];
 const cam={x:0,y:0,zoom:1,shake:0};
 let msgT=0;
 let SC=null, redT=0, ORDER=[];
+let RED=null;   // bandiera rossa: corteo delle auto verso i box, vedi redRoll in js/regole.js
 let scOver=false, scFinal=false;   // safety car alla fine della gara: giri in più, poi un ultimo giro senza safety car
 let gridLap=0, scEndLap=-1;   // giro del primo dopo l’ultima partenza dalla griglia e giro in cui è rientrata l’ultima safety car
 let autoSC=false;   // tasto K: modalità veloce, il computer guida la tua auto dietro la safety car
@@ -147,7 +148,7 @@ function beginRace(o){
   TIMED=o.laps==='time'; LAPS=(TIMED||SESSION)?9999:o.laps; MODE_KEY=o.modeKey; raceRound=CH?CH.round:0;
   chequered=false; timeUpShown=false; SC=null; ORDER=[]; scPassed.clear(); scOver=false; scFinal=false; gridLap=0; scEndLap=-1; autoSC=false;
   windInit(); elimLap=0; elimN=0;
-  redEnd=false; rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
+  RED=null; redEnd=false; rainNeutral=false; goT=0; contacts=[]; pairT.clear(); pileT=0; pileBlock=0;
   const roster=o.roster.filter(r=>!o.active||o.active.includes(r.key));
   cars=roster.map((r,id)=>{const c=makeCar(id,r.team,r.name); c.key=r.key; if(!r.player) for(const k of AI_KEYS) c[k]=r[k]; return c;});
   player=cars.find(c=>c.key==='tu')||null;
@@ -193,7 +194,7 @@ function beginRace(o){
   document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('on'));
 }
 function showMenu(){
-  LIC=null; CH=null; GP=null; SESSION=null; $('hof').hidden=true;
+  LIC=null; CH=null; GP=null; SESSION=null; RED=null; $('hof').hidden=true;
   state='intro'; document.getElementById('finish').hidden=true; document.getElementById('intro').hidden=false;
   if(MAPS[trackSel].id!==MAP.id) loadTrack(MAPS[trackSel]);
   updateMenu();
@@ -241,7 +242,7 @@ document.querySelectorAll('#strat button').forEach(b=>b.addEventListener('pointe
 }));
 // gomme consentite al pannello dei box (in bandiera rossa si possono tenere le morbide montate anche senza set rimasti)
 const tyreOk=(t,keep)=>(t!=='soft'||player.softLeft>0||(keep&&player.tyre==='soft'))&&!(t==='wet'&&MAP.ice)&&!(t==='hard'&&MAP.softOnly);
-const rfPanel=()=>state==='redflag'&&!floodRestart&&player&&!player.out&&!player.gone&&!player.finished;
+const rfPanel=()=>state==='redflag'&&!(RED&&!RED.done)&&!floodRestart&&player&&!player.out&&!player.gone&&!player.finished;
 function pitPick(k){
   if(!player) return;
   if(rfPanel()){ if(TYRES[k]&&tyreOk(k,true)) player.rfChoice=k; return; }

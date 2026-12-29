@@ -203,7 +203,7 @@ function qualiRedFlag(){
   if(keep) keep.end=Math.max(keep.end,leadProg+1.5*N);
   heavyRain=false; raining=true;
   if(MAP.noRed) return;   // regola della pista: niente bandiera rossa, resta una sola pioggia e si continua
-  if(GP.seg<2||SESSION.flag){ GP.redStart=GP.seg<2; SESSION.red=true; endSession(); return; }
+  if(GP.seg<2||SESSION.flag){ GP.redStart=GP.seg<2; SESSION.red=true; endSession(); return; }   // in qualifica niente corteo verso i box
   SESSION.dur+=60; floodRestart=true; SC=null; state='redflag'; redT=5; redReason='doppia pioggia';
   if(player) player.rfChoice=null;
   showMsg('Doppia pioggia · bandiera rossa · un minuto in più',3.5,true);
