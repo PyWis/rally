@@ -359,24 +359,36 @@ function scExtra(lead){
   SC.rolled=true;
   if((SC.aligned&&scLined())||Math.random()>=1/3) return;
   SC.minEnd=to; SC.short=false;
-  // nel giro in più le doppiate possono sempre sdoppiarsi, anche se la fila non è mai stata allineata:
-  // quelle dietro al primo e quelle finite tra lui e la safety car
-  const lp=progOf(lead), sL=carS(lead), gSC=relS(SC.s-sL); let any=false;
-  for(const c of cars){
-    if(!scLive(c)||c===lead) continue;
-    const g=relS(carS(c)-sL), between=g>0&&g<gSC&&progOf(c)<lp-N/2;
-    if(progOf(c)<lp-N||between){ c.unlap=true; any=true; }
-  }
+  // nel giro in più le doppiate possono sempre sdoppiarsi, anche se la fila non è mai stata allineata
+  scRelease(lead,cars.filter(scLive)); const any=cars.some(c=>c.unlap);
   showMsg('La vettura non è ancora stata rimossa: un altro giro di safety car'+(player&&player.unlap?' · sei doppiato: puoi sdoppiarti':any?' · le doppiate possono sdoppiarsi':''),2.8,true);
+}
+// auto già in coda dietro la safety car, senza buchi: chi si sta sdoppiando non conta, chi è ancora lontano non blocca gli altri
+function scTrain(){
+  const q=scQueue().filter(o=>!o.c.unlap); if(!q.length||q[0].d>400) return [];
+  let n=1; while(n<q.length&&q[n].d-q[n-1].d<=SC_GAP+90) n++;
+  return q.slice(0,n).map(o=>o.c);
+}
+// via libera alle doppiate della lista: quelle dietro al primo e quelle finite tra lui e la safety car
+function scRelease(lead,list){
+  const lp=progOf(lead), sL=carS(lead), gSC=relS(SC.s-sL), out=[];
+  for(const c of list){
+    if(c===lead||c.unlap) continue;
+    const g=relS(carS(c)-sL), between=g>0&&g<gSC&&progOf(c)<lp-N/2;
+    if(progOf(c)<lp-N||between){ c.unlap=true; out.push(c); }
+  }
+  return out;
 }
 function scUnlap(lead){
   scHead();
-  if(!SC.aligned&&scLined()){
-    SC.aligned=true;
-    const lp=progOf(lead); let any=false;
-    for(const c of cars) if(scLive(c)&&progOf(c)<lp-N){ c.unlap=true; any=true; }
-    if(any) showMsg(player&&player.unlap?'Auto allineate: sei doppiato, puoi sdoppiarti':'Auto allineate: le doppiate possono sdoppiarsi',2.4,true);
-    return;
+  if(!SC.aligned&&scLined()) SC.aligned=true;
+  // (non se la safety car rientra subito) ogni doppiata si sdoppia appena è in coda con il primo; dall’ultimo giro previsto tutte, anche quelle ancora lontane
+  if(SC.rollT==null&&!SC.short&&!scFree()){
+    const tr=scTrain(), all=lead.laps>=scEndAt()-1;
+    const out=all?scRelease(lead,cars.filter(scLive)):tr.includes(lead)?scRelease(lead,tr):[];
+    if(out.includes(player)) showMsg('Sei doppiato: puoi sdoppiarti',2.4,true);
+    else if(out.length&&!SC.told) showMsg('Le doppiate possono sdoppiarsi',2.4,true);
+    if(out.length) SC.told=true;
   }
   // sdoppiata: ha superato il primo e si è rimessa in fondo alla fila
   for(const c of cars){
