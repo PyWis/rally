@@ -41,6 +41,20 @@ const STEPS=28;   // punti del tracciato per ogni waypoint: il waypoint k è il 
 // non si disegna e non si guida. hidOf dà, per ogni segmento del tracciato, 1 se è nel tratto nascosto
 function hidOf(m,M){const h=new Uint8Array(M); if(m.teleport) for(let i=m.teleport[0]*STEPS;i<m.teleport[1]*STEPS;i++) h[i]=1; return h;}
 let HID=new Uint8Array(0), TELE=null;
+// rettilinei attaccati ("twin":{a:[wp,wp],b:[wp,wp]}): due tratti affiancati, percorsi in versi opposti, senza niente in mezzo.
+// Si può passare dall’uno all’altro (vedi twinCross in js/regole.js)
+let TWIN=null;
+function twinNear(c,near){
+  const inR=(r,i)=>(i>=r[0]&&i<=r[1])||i-N>=r[0], h=c.lastIdx, o=inR(TWIN.a,h)?TWIN.b:inR(TWIN.b,h)?TWIN.a:null;
+  c.twinOn=false; if(!o) return near;
+  const own=nearestSeg(c.x,c.y,h-50,h+50);   // si resta sul proprio rettilineo anche quando si è sull’altro
+  if(own.d>700) return near;
+  if(own.d<=WD[own.i]) return own;
+  const q=nearestSeg(c.x,c.y,o[0],o[1]); if(q.d>=WD[q.i]) return own;
+  // attraversamento già punito e auto girata nel verso dell’altro rettilineo: la gara continua da lì
+  const t=T[q.i]; if(c.twinX&&Math.cos(c.a)*t.tx+Math.sin(c.a)*t.ty>0.5&&c.vx*t.tx+c.vy*t.ty>40) return q;
+  c.twinOn=true; return own;
+}
 // salto ("jump":{wp:k, dmg:12}): punto del tracciato del trampolino e danni all’atterraggio · notte ("night":true): luci dei lampioni
 let JUMP=null, JUMP_DMG=12, NIGHT_L=[];
 function buildTrack(WP){

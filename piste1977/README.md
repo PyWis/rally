@@ -42,6 +42,10 @@ RallyPiste.add({
   cross:true,                        // la pista si incrocia a raso (le auto restano sul ramo che stanno percorrendo)
   teleport:[a,b],                    // waypoint a = portale d’entrata, b = portale d’uscita (a<b): il tratto tra i due
                                      // non si disegna e non si guida; conviene che prosegua dritto oltre i portali
+  standOut:true,                     // tribuna dietro i box invece che dal lato opposto della pista
+  twin:{a:[-2,15],b:[19,36]},         // rettilinei attaccati: due tratti di waypoint affiancati e percorsi in versi opposti (distanza = width), fino all’apice
+                                     // delle curve ai due capi (un numero negativo conta all’indietro dal primo waypoint);
+                                     // passare dall'uno all'altro è una doppia penalità, in qualifica bandiera nera
   colors:{grass,greens,flowers,sand,water,dirt,trees,pines,pineRatio,mini,kerb:[c1,c2],road,…},
   world:[9600,7200], worldRes:0.375, // mondo più grande (solo piste speciali); la risoluzione vera è worldRes × QRES (js/grafica.js)
   special:"sydney",                  // solo per le finali: identificativo del GP internazionale
@@ -63,6 +67,10 @@ RallyPiste.add({
   rain:{normal:false,perLap:{p2:0.5,p3:0.2,double:0.33,doubleLaps:1}},   // pioggia estratta giro per giro (vedi js/gara.js)
   rain:{hourly:[{name:"sereno",none:true},{name:"pioggia",normal:false,countMin:2,countMax:3,lapsMin:3,lapsMax:6},…]},
                                      // meteo che cambia ogni ora (ora reale): ogni ora sceglie un profilo
+
+  rain:{burst:{chance:0.05,laps:4,start:0.5},scOnDouble:true},   // doppia pioggia improvvisa di 4 giri (start: probabilità che sia dalla partenza);
+                                     // scOnDouble: il primo giro di ogni doppia pioggia è sempre sotto safety car;
+                                     // se comincia all'ultimo giro, bandiera rossa e gara finita subito
 
   // funzioni della pista
   blocks:[{x,y,w,h,c}],              // edifici messi a mano (hangar, terminal); tall:false per il tetto a falde

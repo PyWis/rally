@@ -11,7 +11,8 @@ I dati vengono dai file in `piste1977/` (formato dei campi: `piste1977/README.md
 | Pioggia | Sprint (3 giri): mai. Gara lunga (9 giri) e gare da 6 giri in su: 50% di probabilità di una pioggia. 24 minuti: pioggia sicura. Dura 2-5 giri (2 e 3 giri 35% ciascuno, 4 giri 20%, 5 giri 10%) e il primo giro ha probabilità doppia di essere quello in cui comincia. |
 | Doppia pioggia | Due piogge attive insieme. Con le gomme da asciutto non si sterza. Se la seconda comincia nello stesso giro della prima entra la safety car. |
 | Previsioni | Annunciano 3 piogge vere su 4; in una gara su 10 c'è un falso allarme. |
-| Safety car | Resta in pista 2 giri. |
+| Safety car | Resta in pista 2 giri. Se il primo della fila non è il primo in classifica, dopo 3 secondi può sdoppiarsi. Se alla ripartenza le auto non sono allineate (o non lo sono mai state), 33% di probabilità di un giro in più: «la vettura non è ancora stata rimossa» (una volta sola per safety car). |
+| Penalità | Lo stop and go (10 secondi) si sconta al primo o al secondo passaggio ai box; al secondo, all'ultimo giro e dopo il traguardo è obbligatorio. Due penalità in sospeso si scontano nella stessa sosta: 25 secondi in tutto. |
 | Guasti al motore | Solo nelle gare da 24 minuti (anche nell'Endurance) e nella gara di 15 giri del Gran Premio, oppure con la mappa motore aggressiva. Il guasto neutralizza la gara solo se l'auto si ferma in una delle zone con nome della pista (le curve segnate): safety car nel 90% dei casi, bandiera rossa nel 10%. |
 | Gomme | 2 set di morbide per gara, partenza compresa. Gomme da pioggia consentite. |
 | Box | Sosta di 10 secondi con danni dimezzati; la riparazione completa (16 secondi) è facoltativa. |
@@ -21,7 +22,7 @@ I dati vengono dai file in `piste1977/` (formato dei campi: `piste1977/README.md
 | Pista | Regole speciali |
 |---|---|
 | **Valle** | Ogni guasto al motore neutralizza la gara (safety car o bandiera rossa), ovunque si fermi l'auto; se la safety car è già in pista, resta fuori altri 2 giri. Laghi e fiume: chi ci finisce dentro affonda. |
-| **Costa** | Nessuna regola speciale. |
+| **Costa** | In ogni gara 5% di probabilità di una doppia pioggia improvvisa (mai annunciata) di 4 giri, una volta su due dalla partenza; si aggiunge alla pioggia di base. Il primo giro sotto la doppia pioggia è sempre dietro la safety car, per cambiare le gomme. Se comincia all'ultimo giro del primo (o dopo il suo arrivo): bandiera rossa e gara finita subito, con le posizioni di quel momento; le penalità da scontare diventano tempo perso. In qualifica la doppia pioggia (stessa probabilità, mai dal primo istante) porta la bandiera rossa. |
 | **Colli** | 3 giri di pioggia in ogni gara, in un momento estratto a sorte. Resta possibile anche la pioggia di base, quindi può arrivare la doppia pioggia. |
 | **Capitol** | Città con barriere e strade larghe (230 px). Niente pioggia di base: 2 possibili piogge da 9 giri, ognuna al 50%; se si sovrappongono c'è la doppia pioggia. |
 | **Deserto** | Non piove mai. |
@@ -41,7 +42,7 @@ I dati vengono dai file in `piste1977/` (formato dei campi: `piste1977/README.md
 | **Aurora** | Ghiaccio e notte insieme: l'aderenza è sempre quella della pioggia con le gomme da asciutto e si vede solo dove arrivano fari e lampioni. Gomme da pioggia vietate. Non piove mai. |
 | **Luna Park** | Eliminazione: ogni volta che il primo completa un giro l'ultima auto in gara è eliminata, oltre a quelle che si ritirano, finché ne restano 6 (non nelle prove e in qualifica). Chi è eliminato resta in classifica e prende i punti della sua posizione, davanti ai ritirati. Gara di notte, trampolino (6% di danni all'atterraggio) e incrocio a raso. Niente safety car: ogni neutralizzazione è bandiera rossa. |
 | **Stazione orbitale** | Gravità ridotta: aderenza in curva e frenata al 55%. Un teleporter è parte obbligatoria del giro. Oltre la passerella (150 px dal bordo) c'è il vuoto: chi ci cade viene rimesso in pista. Non piove mai. Niente safety car e niente bandiera rossa: la gara non si neutralizza mai. |
-| **Aeroporto** | Vento di traverso sui rettilinei lunghi, da nord o da sud secondo la gara, con le raffiche: sposta l'auto di lato, di più in velocità. Mai bandiera rossa: ogni neutralizzazione è safety car. In qualifica due piogge insieme contano come una sola. Strade larghe (240 px). |
+| **Aeroporto** | I due rettilinei lunghi sono attaccati, uniti da un anello stretto a un capo e da un'inversione attorno a una boa (un ostacolo vero) all'altro. Si può passare dall'uno all'altro: chi lo fa (tutte le ruote oltre 30 px dalla linea in mezzo) prende una doppia penalità, 25 secondi (bandiera nera se aveva già uno stop and go); in qualifica bandiera nera, con i tempi annullati; nelle prove giro non valido. Vento di traverso sui rettilinei lunghi, da nord o da sud secondo la gara, con le raffiche: sposta l'auto di lato, di più in velocità. Mai bandiera rossa: ogni neutralizzazione è safety car. In qualifica due piogge insieme contano come una sola. Strade larghe (240 px). |
 
 ## Campionati
 

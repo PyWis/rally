@@ -42,6 +42,7 @@ function loadTrack(m){
     w.setTransform(WRES,0,0,WRES,0,0); GW=Math.ceil(W/CELL); GH=Math.ceil(H/CELL);}
   T=buildTrack(m.waypoints); N=T.length;
   HID=hidOf(m,N); TELE=m.teleport?{iA:m.teleport[0]*STEPS,iB:m.teleport[1]*STEPS}:null;
+  TWIN=m.twin?{a:m.twin.a.map(k=>k*STEPS),b:m.twin.b.map(k=>k*STEPS)}:null;
   JUMP=m.jump?m.jump.wp*STEPS:null; JUMP_DMG=m.jump&&m.jump.dmg!=null?m.jump.dmg:12;
   SEG=new Float64Array(N); S=new Float64Array(N+1);
   for(let i=0;i<N;i++){const b=T[(i+1)%N];SEG[i]=Math.hypot(b.x-T[i].x,b.y-T[i].y);S[i+1]=S[i]+SEG[i];}
@@ -79,7 +80,8 @@ function loadTrack(m){
   // nella zona dei box la larghezza resta quella del traguardo
   HALF=WD[F]; TW=2*HALF; PO=-(HALF+95); EDGE=-(HALF-25);
   for(let i=0;i<N;i++){const r=relS(S[i]-S[F]); if(r>-760&&r<960) WD[i]=HALF;}
-  STAND={x:fp.x+fp.nx*(HALF+100),y:fp.y+fp.ny*(HALF+100),a:Math.atan2(fp.ty,fp.tx),w:260,h:50};
+  const so=m.standOut?-(HALF+250):HALF+100;   // "standOut": tribuna dal lato dei box, dietro i garage
+  STAND={x:fp.x+fp.nx*so,y:fp.y+fp.ny*so,a:Math.atan2(fp.ty,fp.tx)+(m.standOut?Math.PI:0),w:260,h:50};
   for(let k=-4;k<=4;k++) gridAdd({x:STAND.x+Math.cos(STAND.a)*k*30,y:STAND.y+Math.sin(STAND.a)*k*30,r:26});
   // corsia box
   PIT={sA:S[F]-650}; PIT.sB=PIT.sA+RAMP; PIT.sC=S[F]+680; PIT.sD=PIT.sC+RAMP;   // corsia allungata per i 12 garage
