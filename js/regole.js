@@ -426,23 +426,87 @@ function knockoutTick(){
   showMsg(c===player?'Eliminato: eri ultimo':c.name+' eliminata: era ultima',2.2,true);
   if(c===player) sfxBeep(220,0.35);
 }
+// ================= bandiera rossa: rientro ai box in corteo =================
+// Il computer guida tutte le auto: davanti la safety car (solo disegnata, e mai nelle piste che non la prevedono), poi il primo,
+// che è anche il primo a entrare ai box, e dietro le altre in ordine di classifica. Chi è fisicamente davanti a un’auto messa
+// meglio si sposta di lato, si ferma e la lascia passare. Giri e posizioni restano quelli del momento della bandiera rossa.
+// rem: strada che manca all’ingresso dei box (negativa = già nella corsia) · off: distanza dal centro della pista
+const ROLL_LEAD=360, ROLL_MAX=520, ROLL_PIT=230, ROLL_ACC=520;
+function redRoll(then){
+  const ord=standings().filter(c=>!c.out&&!c.gone), lead=ord[0];
+  const gap=SC&&lead?clamp(relS(SC.s-carS(lead)),120,400):220;
+  SC=null; autoSC=false; state='redflag'; for(const k in input) input[k]=false;
+  RED={q:[],then:then||null,done:false,t:0,sc:null};
+  const box=new Set();
+  for(const c of ord){
+    Object.assign(c,{air:0,sink:0,blink:0,steer:0,braking:false,prevRear:null,skid:false,tow:0});
+    if(c.pit){   // è già ai box: aspetta davanti al garage, fuori dalla corsia
+      const p=c.pit; c.pit=null; if(p.penalty&&!p.served&&!c.penalty) c.penalty=p.penalty;   // la penalità non scontata resta
+      let k=c.team; while(box.has(k)) k=(k+1)%COLORS.length; box.add(k);
+      const g=pointAt(garageS(k),PO-26); Object.assign(c,{x:g.x,y:g.y,a:Math.atan2(T[g.i].ty,T[g.i].tx),vx:0,vy:0}); continue;
+    }
+    const n=c.near||nearestTrack(c.x,c.y,c.lastIdx), s=S[n.i]+n.t*SEG[n.i], p=T[n.i];
+    RED.q.push({c,rem:((PIT.sA-s)%L+L)%L,off:(c.x-p.x)*p.nx+(c.y-p.y)*p.ny,v:Math.hypot(c.vx,c.vy)});
+  }
+  // troppo vicina all’ingresso per fermarsi, ma deve far passare qualcuno: tira dritto e rientra al giro dopo
+  RED.q.forEach((o,k)=>{ if(o.rem<60+o.v*o.v/(3.2*ROLL_ACC)&&RED.q.some((b,j)=>j<k&&b.rem>o.rem)) o.rem+=L; });
+  RED.gap=Math.min(70,1050/Math.max(1,RED.q.length-1));   // distanza tra le auto ferme nella corsia
+  if(!MAP.noSC&&RED.q.length) RED.sc=RED.q[0].rem-gap;
+}
+// il tratto nascosto del teleporter si salta
+function rollSkip(rem){ const i=pointAt(PIT.sA-rem,0).i; if(!HID[i]) return rem; let r=rem; for(let k=i;HID[k%N];k++) r-=SEG[k%N]; return r; }
+function rollTick(dt){
+  RED.t+=dt; let moving=false;
+  RED.q.forEach((o,k)=>{
+    const c=o.c, pre=RED.q[k-1], stop=-(PIT.sC-30-PIT.sA-k*RED.gap), left=o.rem-stop;   // il primo si ferma in fondo alla corsia
+    const aside=o.rem>0&&RED.q.some((b,j)=>j<k&&b.rem>o.rem);
+    let v=k?ROLL_MAX:ROLL_LEAD;
+    if(aside) v=0;
+    else if(pre){ const g=o.rem-pre.rem, want=o.rem>0?SC_GAP:RED.gap; v=Math.min(v,Math.max(0,pre.v+(g-want)*1.4)); }
+    const s=PIT.sA-o.rem;
+    if(o.rem<0) v=Math.min(v,ROLL_PIT); else v=Math.min(v,Math.sqrt(ROLL_PIT*ROLL_PIT+2*ROLL_ACC*o.rem),0.85*VS[pointAt(s,0).i]);
+    v=Math.min(v,Math.sqrt(2*400*Math.max(0,left)));
+    o.v+=clamp(v-o.v,-ROLL_ACC*1.6*dt,ROLL_ACC*dt); const there=left<2&&o.v<60; if(there) o.v=0; else moving=true;
+    o.rem=there?stop:Math.max(stop,rollSkip(o.rem-o.v*dt));   // arrivata: posto esatto, così gli scarti non si sommano
+    const s2=PIT.sA-o.rem, i=pointAt(s2,0).i, to=aside?WD[i]-28:o.rem<300?pitOff(s2):0;
+    o.off+=clamp(to-o.off,-240*dt,240*dt);
+    const p=pointAt(s2,o.off), dx=p.x-c.x, dy=p.y-c.y, d=Math.hypot(dx,dy);
+    const ta=Math.atan2(T[p.i].ty,T[p.i].tx);
+    c.a+=wrapA((d>0.8&&d<40&&o.v>30?Math.atan2(dy,dx):ta)-c.a)*Math.min(1,dt*9);
+    c.x=p.x; c.y=p.y; c.vx=Math.cos(ta)*o.v; c.vy=Math.sin(ta)*o.v; c.braking=v<o.v-20;
+  });
+  if(RED.sc!=null&&RED.q.length){   // la safety car accompagna il primo, tira dritto e si ferma dopo l’uscita dei box
+    const end=-(PIT.sD-PIT.sA+250), lead=RED.q[0], r=RED.sc;
+    RED.sc=Math.max(end,rollSkip(lead.rem>0?Math.min(r,Math.max(r-ROLL_MAX*dt,Math.min(r-lead.v*dt,lead.rem-200))):r-Math.min(ROLL_LEAD,40+1.2*(r-end))*dt));
+  }
+  if(moving&&RED.t<240) return;
+  RED.done=true;
+  if(RED.then){ RED.then(); return; }
+  showMsg(floodRestart?'Tutti ai box · si riparte dalla griglia':'Tutti ai box · scegli le gomme',2.5,true);
+}
+// punto della pista in cui disegnare la safety car: quella in gara o quella del corteo (null = non c’è)
+function scDrawS(){
+  if(SC) return SC.s;
+  if(!RED||RED.sc==null||state==='intro') return null;
+  const s=PIT.sA-RED.sc; return HID[pointAt(s,0).i]?null:s;
+}
 function redFlag(z){
   if(state==='pause'){setTimeout(()=>redFlag(z),500);return;}
   if(state!=='race'||chequered) return;
   if(MAP.noRed){ deploySC(z); return; }   // regola della pista: mai bandiera rossa, al suo posto la safety car
-  SC=null; autoSC=false; for(const c of cars) c.unlap=false; state='redflag'; redT=8; redReason='';   // il tempo per scegliere le gomme al pannello dei box
+  redRoll(); for(const c of cars) c.unlap=false; redT=8; redReason='';   // il tempo per scegliere le gomme al pannello dei box
   if(player) player.rfChoice=player.tyre;
-  showMsg('Bandiera rossa · '+z.name+' · scegli le gomme',3.5,true);
+  showMsg('Bandiera rossa · '+z.name+' · tutti ai box dietro al primo',3.5,true);
 }
 // bandiera rossa che chiude subito la gara: conta la posizione in pista in quel momento.
 // Chi ha penalità da scontare non può più farlo: i 10 (o 25) secondi diventano strada persa, in base al suo giro migliore
 function redFlagEnd(){
-  redEnd=true; chequered=true; SC=null; autoSC=false; rainNeutral=true;   // rainNeutral: chi rallenta con le gomme da asciutto non si ritira
+  redEnd=true; chequered=true; rainNeutral=true;   // rainNeutral: chi rallenta con le gomme da asciutto non si ritira
   const secs=c=>{ const n=c.penalty||(c.pit&&!c.pit.served?c.pit.penalty:0)||0; return n>1?PEN2_TIME:n?PIT_TIME:0; };
   const val=c=>progOf(c)-secs(c)*N/(isFinite(c.best)?c.best:45);
   const live=cars.filter(c=>!c.out&&!c.gone&&!c.finished).map(c=>({c,v:val(c)})).sort((a,b)=>b.v-a.v);
   for(const {c} of live){ c.penalty=0; c.unlap=false; c.redEnd=true; finishCar(c); }
-  for(const k in input) input[k]=false;
+  redRoll(()=>{ state='race'; });   // il corteo verso i box, poi la classifica
   showMsg('Bandiera rossa: doppia pioggia all’ultimo giro · la gara finisce qui',3.5,true);
 }
 // le due piogge insieme: pista allagata, bandiera rossa.
@@ -451,10 +515,11 @@ function flood(){
   floodDone=true; floodRestart=true; raining=true; rainPlan=null;
   for(const p of trackRain) if(leadProg>=p.start&&leadProg<p.end) p.start=-1e9;   // la pioggia della pista continua anche dopo la ripartenza
   for(const f of forecasts) if(f.rainAt<=leadProg+N) f.done=true;
-  SC=null; state='redflag'; redT=5; redReason='pista allagata';
+  redRoll(); redT=5; redReason='pista allagata';
   showMsg('Pista allagata · bandiera rossa',3.5,true);
 }
 function restartFromGrid(){
+  RED=null;
   for(const c of cars) if(c.out){c.hold=false;c.gone=true;}
   const order=standings().filter(c=>!c.out&&!c.gone&&!c.finished);
   gridLap=order.length?order[0].laps:0;   // si riparte dalla griglia: il giro che comincia conta come primo giro

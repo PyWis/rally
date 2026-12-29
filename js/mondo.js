@@ -181,7 +181,7 @@ function loadTrack(m){
   drawWorld(); makeGlints();
   cleanCtx.clearRect(0,0,cleanWorld.width,cleanWorld.height); cleanCtx.drawImage(wc,0,0);
   drawMiniBg();
-  cars=[]; player=null; SC=null; particles.length=0; ORDER=[];
+  cars=[]; player=null; SC=null; RED=null; particles.length=0; ORDER=[];
   cam.x=fp.x; cam.y=fp.y;
 }
 

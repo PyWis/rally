@@ -76,7 +76,7 @@ function updateHud(dt){
   }
   let stx='';
   const passed=[...scPassed].find(([c,t])=>raceTime-t<=SC_GRACE);
-  if(state==='redflag') stx='<span class="red">Bandiera rossa'+(redReason?' · '+redReason:'')+'</span>';
+  if(state==='redflag') stx='<span class="red">Bandiera rossa'+(redReason?' · '+redReason:'')+(RED&&!RED.done?' · rientro ai box dietro al primo':'')+'</span>';
   else if(player.pit) stx='Box '+Math.max(0,pitTotal(player.pit)-player.pit.t).toFixed(1)+' s';
   else if(player.penalty&&!player.out) stx='<span class="warn"><i class="bw"></i>Bandiera bianca e nera · stop and go ai box'+(player.penalty>1?' ×'+player.penalty:'')+(player.penalty>1?' insieme, '+PEN2_TIME+' s':'')+(player.finPend?' per chiudere la gara':penMust(player)?' · obbligatorio a questo passaggio':' · entro 2 passaggi')+'</span>';
   else if(heavyRain&&rainNeutral&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="sc">Safety car per doppia pioggia · rientra a montare le gomme da pioggia</span>';
@@ -175,17 +175,19 @@ function update(dt){
     ORDER.forEach((c,i)=>{c.pos=i+1; c.boost=(!SESSION&&!c.out&&!c.finished)?Math.round(BOOST_MAX*i/span):0;});
   }
 
-  if(state==='redflag'){ redT-=dt; if(redT<=0){ showMsg('Ripartenza dalla griglia',1.2,true); restartFromGrid(); } }
+  if(state==='redflag'&&RED&&!RED.done) rollTick(dt);   // prima tutti ai box, poi il tempo per le gomme
+  else if(state==='redflag'){ redT-=dt; if(redT<=0){ showMsg('Ripartenza dalla griglia',1.2,true); restartFromGrid(); } }
   if(state==='race'||state==='countdown'||state==='redflag'){
     updateTow();
     const sub=2, h=dt/sub;
     for(let s=0;s<sub;s++){
       for(const c of cars){
         const ctrl=(c===player&&!c.finished&&!c.out&&!autoSC)?playerCtrl():aiControl(c,h);
+        if(RED&&!c.out) continue;   // bandiera rossa: le auto le muove il corteo (js/regole.js)
         physics(c,ctrl,h);
         if(c.blink>0) c.blink-=h;
       }
-      collideCars();
+      if(!RED) collideCars();
     }
   }
   if(state==='race') windTick(dt);
@@ -316,7 +318,7 @@ function drawNight(left,top,vw,vh,scale,list){
   g.setTransform(ns,0,0,ns,-left*ns,-top*ns); g.globalCompositeOperation='destination-out';
   for(const l of NIGHT_L) if(inV(l.x,l.y,l.r)) lightHole(g,l.x,l.y,l.r,l.lamp?0.8:0.6);
   const beams=list.filter(c=>!c.out&&!c.gone).map(c=>({x:c.x,y:c.y,a:c.a}));
-  if(SC){const p=pointAt(SC.s,0); beams.push({x:p.x,y:p.y,a:Math.atan2(T[p.i].ty,T[p.i].tx)});}
+  const scS=scDrawS(); if(scS!=null){const p=pointAt(scS,0); beams.push({x:p.x,y:p.y,a:Math.atan2(T[p.i].ty,T[p.i].tx)});}
   for(const b of beams){
     g.save(); g.translate(b.x,b.y); g.rotate(b.a); g.drawImage(BEAM,-70,-200,460,400); g.restore();
   }
@@ -376,8 +378,9 @@ function render(){
     if(c.out&&!c.elim){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);ctx.fillStyle='rgba(20,15,10,.6)';ctx.beginPath();ctx.roundRect(-20,-10,40,20,4);ctx.fill();ctx.restore();}
     ctx.globalAlpha=1;
   }
-  if(SC){
-    const p=pointAt(SC.s,0), a=Math.atan2(T[p.i].ty,T[p.i].tx);
+  const scS=scDrawS();
+  if(scS!=null){
+    const p=pointAt(scS,0), a=Math.atan2(T[p.i].ty,T[p.i].tx);
     paintShadow(ctx,p.x+4,p.y+5,a,1,1); paintCar(ctx,SC_SPR,p.x,p.y,a,1,0,false);
     ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
     ctx.fillStyle=(Math.floor(performance.now()/180)%2)?'#ff8a1c':'#ffd23f'; ctx.fillRect(-6,-8,6,16); ctx.restore();
@@ -409,7 +412,7 @@ function render(){
   mctx.drawImage(mbg,0,0);
   if(engineOn()&&state!=='intro'){ mctx.strokeStyle='rgba(255,138,28,.85)'; mctx.lineWidth=1.5;
     for(const z of ZONES){mctx.beginPath(); mctx.arc(z.x*MS,z.y*MS,z.r*MS,0,Math.PI*2); mctx.stroke();} }
-  if(SC){const p=pointAt(SC.s,0); mctx.fillStyle='#000'; mctx.fillRect(p.x*MS-3,p.y*MS-3,6,6); mctx.fillStyle='#fff'; mctx.fillRect(p.x*MS-2,p.y*MS-2,4,4);}
+  if(scS!=null){const p=pointAt(scS,0); mctx.fillStyle='#000'; mctx.fillRect(p.x*MS-3,p.y*MS-3,6,6); mctx.fillStyle='#fff'; mctx.fillRect(p.x*MS-2,p.y*MS-2,4,4);}
   if(ghost){mctx.strokeStyle='#9fe6ff'; mctx.lineWidth=1; mctx.strokeRect(ghost.x*MS-2.5,ghost.y*MS-2.5,5,5);}
   for(const c of cars){ if(c.gone||c===player) continue;
     mctx.fillStyle=c.col.body; mctx.fillRect(c.x*MS-2,c.y*MS-2,4,4); }
@@ -431,6 +434,7 @@ function frame(t){
   // modalità veloce dietro la safety car (tasto K): 4×
   const ff=(state==='race'&&SESSION&&(!player||player.out||player.finished))?20
     :(autoSC&&state==='race')?4
+    :(state==='redflag'&&RED&&!RED.done)?(SESSION&&!player?20:4)   // corteo verso i box
     :((CH||GP)&&endShown&&finLive&&state==='race'&&cars.some(c=>!c.finished&&!c.out&&!c.gone))?(GP?8:4):1;
   for(let i=0;i<ff;i++) update(dt);
   render(); audioFrame(); requestAnimationFrame(frame);
