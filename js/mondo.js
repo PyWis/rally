@@ -80,7 +80,8 @@ function loadTrack(m){
   // nella zona dei box la larghezza resta quella del traguardo
   HALF=WD[F]; TW=2*HALF; PO=-(HALF+95); EDGE=-(HALF-25);
   for(let i=0;i<N;i++){const r=relS(S[i]-S[F]); if(r>-760&&r<960) WD[i]=HALF;}
-  STAND={x:fp.x+fp.nx*(HALF+100),y:fp.y+fp.ny*(HALF+100),a:Math.atan2(fp.ty,fp.tx),w:260,h:50};
+  const so=m.standOut?-(HALF+250):HALF+100;   // "standOut": tribuna dal lato dei box, dietro i garage
+  STAND={x:fp.x+fp.nx*so,y:fp.y+fp.ny*so,a:Math.atan2(fp.ty,fp.tx)+(m.standOut?Math.PI:0),w:260,h:50};
   for(let k=-4;k<=4;k++) gridAdd({x:STAND.x+Math.cos(STAND.a)*k*30,y:STAND.y+Math.sin(STAND.a)*k*30,r:26});
   // corsia box
   PIT={sA:S[F]-650}; PIT.sB=PIT.sA+RAMP; PIT.sC=S[F]+680; PIT.sD=PIT.sC+RAMP;   // corsia allungata per i 12 garage

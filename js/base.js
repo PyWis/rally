@@ -45,7 +45,7 @@ let HID=new Uint8Array(0), TELE=null;
 // Si può passare dall’uno all’altro (vedi twinCross in js/regole.js)
 let TWIN=null;
 function twinNear(c,near){
-  const inR=(r,i)=>i>=r[0]&&i<=r[1], h=c.lastIdx, o=inR(TWIN.a,h)?TWIN.b:inR(TWIN.b,h)?TWIN.a:null;
+  const inR=(r,i)=>(i>=r[0]&&i<=r[1])||i-N>=r[0], h=c.lastIdx, o=inR(TWIN.a,h)?TWIN.b:inR(TWIN.b,h)?TWIN.a:null;
   c.twinOn=false; if(!o) return near;
   const own=nearestSeg(c.x,c.y,h-50,h+50);   // si resta sul proprio rettilineo anche quando si è sull’altro
   if(own.d>700) return near;

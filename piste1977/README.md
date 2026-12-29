@@ -42,7 +42,9 @@ RallyPiste.add({
   cross:true,                        // la pista si incrocia a raso (le auto restano sul ramo che stanno percorrendo)
   teleport:[a,b],                    // waypoint a = portale d’entrata, b = portale d’uscita (a<b): il tratto tra i due
                                      // non si disegna e non si guida; conviene che prosegua dritto oltre i portali
-  twin:{a:[0,10],b:[31,41]},         // rettilinei attaccati: due tratti di waypoint affiancati e percorsi in versi opposti (distanza = width);
+  standOut:true,                     // tribuna dietro i box invece che dal lato opposto della pista
+  twin:{a:[-2,15],b:[19,36]},         // rettilinei attaccati: due tratti di waypoint affiancati e percorsi in versi opposti (distanza = width), fino all’apice
+                                     // delle curve ai due capi (un numero negativo conta all’indietro dal primo waypoint);
                                      // passare dall'uno all'altro è una doppia penalità, in qualifica bandiera nera
   colors:{grass,greens,flowers,sand,water,dirt,trees,pines,pineRatio,mini,kerb:[c1,c2],road,…},
   world:[9600,7200], worldRes:0.375, // mondo più grande (solo piste speciali); la risoluzione vera è worldRes × QRES (js/grafica.js)
