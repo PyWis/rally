@@ -92,6 +92,7 @@ function updateHud(dt){
   else if(state==='race'&&!player.finished&&(stintStatus(player)||player.emap>0)) stx=[stintStatus(player),player.emap>0?'Mappa aggressiva · '+(player.emap>1?player.emap+' giri':'1 giro'):''].filter(Boolean).join(' · ');
   else if(state==='race'&&!player.finished&&!SESSION&&((player.tlWarn|0)>0||(player.sg|0)>0)) stx='<span class="warn">Limiti della pista · avvisi '+(player.tlWarn|0)+'/'+TL_MAX_WARN+(player.sg?' · stop and go '+player.sg+'/'+SG_MAX:'')+'</span>';
   else if(state==='race'&&!player.finished&&(player.boost>0||player.tow)) stx=[player.boost>0?'Boost +'+player.boost+'%':'',player.tow?'Scia':''].filter(Boolean).join(' · ');
+  if(SC&&SC.ghost) stx=stx.replace('Safety car','Giro di lancio');   // piste senza safety car: stesse regole, ma non c’è
   if(hud.status._v!==stx){hud.status.innerHTML=stx; hud.status._v=stx;}
   boardT-=dt; if(boardT<=0){boardT=0.25; hud.board.innerHTML=gapsHTML(); if(endShown&&finLive) $('finList').innerHTML=standingsHTML(true);}
 }
@@ -203,7 +204,8 @@ function update(dt){
   }
 
   // safety car: chi va sotto i 30 km/h si può superare
-  if(SC&&state==='race') for(const c of cars) if(!c.pit&&!c.out&&!c.gone&&Math.hypot(c.vx,c.vy)<SC_SLOW) c.slowAt=raceTime;
+  // (non nei primi secondi di una partenza lanciata: lì sono tutte ferme)
+  if(SC&&state==='race'&&!(raceTime<SC.rollT)) for(const c of cars) if(!c.pit&&!c.out&&!c.gone&&Math.hypot(c.vx,c.vy)<SC_SLOW) c.slowAt=raceTime;
   // sorpasso in regime di safety car: bandiera bianca e nera e stop ai box obbligatorio
   if(SC&&state==='race'&&player&&!player.out&&!player.finished&&!player.pit&&!player.penalty){
     const ahead=new Set(cars.filter(c=>c!==player&&score(c)>score(player)));
@@ -215,7 +217,7 @@ function update(dt){
         const t=scPassed.get(c); scPassed.delete(c);
         if(t!=null&&raceTime-t<=SC_GRACE){ showMsg('Posizione su '+c.name+' recuperata: nessuna penalità',1.8,true); continue; }
         if(scPassOk(player,c,3)){ if(scSlow(c,3)) showMsg(c.name+' sotto i 30 km/h: sorpasso consentito',1.8,true); continue; }
-        stopGo(player,'sorpasso con la safety car'); break;
+        stopGo(player,SC.ghost?'sorpasso nel giro di lancio':'sorpasso con la safety car'); break;
       }
     }
     for(const [c,t] of scPassed) if(raceTime-t>SC_GRACE||!ahead.has(c)) scPassed.delete(c);
@@ -434,7 +436,7 @@ function frame(t){
   // modalità veloce dietro la safety car (tasto K): 4×
   const ff=(state==='race'&&SESSION&&(!player||player.out||player.finished))?20
     :(autoSC&&state==='race')?4
-    :(state==='redflag'&&RED&&!RED.done)?(SESSION&&!player?20:4)   // corteo verso i box
+    :(state==='redflag'&&RED&&!RED.done)?4   // corteo verso i box
     :((CH||GP)&&endShown&&finLive&&state==='race'&&cars.some(c=>!c.finished&&!c.out&&!c.gone))?(GP?8:4):1;
   for(let i=0;i<ff;i++) update(dt);
   render(); audioFrame(); requestAnimationFrame(frame);
