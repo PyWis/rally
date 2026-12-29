@@ -12,7 +12,7 @@ I dati vengono dai file in `piste1977/` (formato dei campi: `piste1977/README.md
 | Doppia pioggia | Due piogge attive insieme. Con le gomme da asciutto non si sterza. Se la seconda comincia nello stesso giro della prima entra la safety car. |
 | Previsioni | Annunciano 3 piogge vere su 4; in una gara su 10 c'è un falso allarme. |
 | Safety car | Resta in pista 2 giri. Se il primo della fila non è il primo in classifica, dopo 3 secondi può sdoppiarsi. Se alla ripartenza le auto non sono allineate (o non lo sono mai state), 33% di probabilità di un giro in più: «la vettura non è ancora stata rimossa» (una volta sola per safety car). |
-| Penalità | Lo stop and go (10 secondi) si sconta al primo o al secondo passaggio ai box; al secondo, all'ultimo giro e dopo il traguardo è obbligatorio. Due penalità in sospeso si scontano nella stessa sosta: 25 secondi in tutto. |
+| Penalità | Lo stop and go (10 secondi) si sconta al primo o al secondo passaggio ai box; al secondo, all'ultimo giro e dopo il traguardo è obbligatorio. Rientrando al primo passaggio si sceglie: pit stop normale (la penalità resta per il passaggio dopo) o stop and go, premendo 0. Due penalità in sospeso si scontano nella stessa sosta: 25 secondi in tutto. |
 | Guasti al motore | Solo nelle gare da 24 minuti (anche nell'Endurance) e nella gara di 15 giri del Gran Premio, oppure con la mappa motore aggressiva. Il guasto neutralizza la gara solo se l'auto si ferma in una delle zone con nome della pista (le curve segnate): safety car nel 90% dei casi, bandiera rossa nel 10%. |
 | Gomme | 2 set di morbide per gara, partenza compresa. Gomme da pioggia consentite. |
 | Box | Sosta di 10 secondi con danni dimezzati; la riparazione completa (16 secondi) è facoltativa. |

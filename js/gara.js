@@ -216,7 +216,7 @@ addEventListener('keydown',e=>{
   if(KEYMAP[e.code]){input[KEYMAP[e.code]]=true;e.preventDefault();}
   if(e.code==='KeyR'&&!e.repeat&&state!=='intro'&&!CH&&!GP&&!LIC) startRace();
   if(e.code==='KeyK'&&!e.repeat) toggleAutoSC();
-  {const t={Digit1:'soft',Digit2:'hard',Digit3:'wet',Digit4:'full',Digit5:'map',Numpad1:'soft',Numpad2:'hard',Numpad3:'wet',Numpad4:'full',Numpad5:'map'}[e.code]; if(t&&!e.repeat) pitPick(t);}
+  {const t={Digit0:'pen',Numpad0:'pen',Digit1:'soft',Digit2:'hard',Digit3:'wet',Digit4:'full',Digit5:'map',Numpad1:'soft',Numpad2:'hard',Numpad3:'wet',Numpad4:'full',Numpad5:'map'}[e.code]; if(t&&!e.repeat) pitPick(t);}
   {const k={KeyE:'E',KeyX:'X',KeyZ:'Z',KeyQ:'Q',KeyC:'C'}[e.code]; if(k&&!e.repeat&&player) useStint(player,k);}
 });
 addEventListener('keyup',e=>{if(KEYMAP[e.code]) input[KEYMAP[e.code]]=false;});
@@ -245,7 +245,9 @@ const rfPanel=()=>state==='redflag'&&!floodRestart&&player&&!player.out&&!player
 function pitPick(k){
   if(!player) return;
   if(rfPanel()){ if(TYRES[k]&&tyreOk(k,true)) player.rfChoice=k; return; }
-  const p=player.pit; if(!p||p.served||p.penalty) return;
+  const p=player.pit; if(!p||p.served) return;
+  if(k==='pen'){ if(p.opt){ p.penalty=p.penalty?0:p.opt; showMsg(p.penalty?'Sconti la penalità: '+Math.round(pitTotal(p))+' secondi, niente gomme né riparazioni':'Pit stop: la penalità resta per il prossimo passaggio',1.8,true); } return; }
+  if(p.penalty) return;
   if(k==='full'){ if(!MAP.fullRepair) p.full=!p.full; }   // Monte Jump: la riparazione completa è obbligatoria
   else if(k==='map'){ if(!player.mapUsed) p.map=!p.map; }
   else if(TYRES[k]&&tyreOk(k)) p.choice=k;

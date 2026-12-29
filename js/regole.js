@@ -46,17 +46,21 @@ function enterPit(c,rFrom){
   if(c.pit||c.out||c.finished) return;
   const sIn=PIT.sA+clamp(rFrom??130,0,garageS(c.team)-PIT.sA-40), sG=garageS(c.team), sOut=PIT.sD, move=PIT_TIME-PIT_STOP;
   const t1=move*(sG-sIn)/(sOut-sIn);
-  const pen=c.penalty|0; let red=0;
+  // penalità ancora rinviabile (primo passaggio): si sceglie tra pit stop normale e stop and go (tasto 0). "opt": penalità in sospeso
+  const owed=c.penalty|0, opt=owed&&!penMust(c)?owed:0;
+  const needs=c.flag||(raining&&rainLevel>0.3&&c.tyre!=='wet')||Math.min(100,c.dmg+Math.max(0,c.wear))>=c.pitThr;   // il computer fa il pit stop solo se gli serve
+  const pen=opt&&(c===player||needs)?0:owed; let red=0;
   if(c.st&&!c.st.done){
     if(c.st.k==='X'){ if(!pen) red=Math.floor((raceTime-c.st.t0)/10); c.st.done=true; }   // 1 secondo in meno ogni 10 di preavviso
     else if(c.st.k==='E'||c.st.k==='Q') c.st.done=true;                                     // max gomma e stint lungo si annullano ai box
   }
   // il computer sceglie la riparazione completa quando l’auto è messa male
   const full=!pen&&(MAP.fullRepair||(c!==player&&c.dmg>=55&&!lastLap(c)&&Math.random()<0.75));   // Monte Jump: sempre completa
-  c.pit={t:0,sIn,sG,sOut,t1,t2:move-t1,served:false,penalty:pen,red,full,map:false,choice:fixTyre((c.tyre==='soft'&&c.softLeft<=0)?'hard':c.tyre)};
-  if(pen){ c.penalty=0; c.penPass=0; c.penSeen=false; }   // tutte le penalità in sospeso si scontano nella stessa sosta
+  c.pit={t:0,sIn,sG,sOut,t1,t2:move-t1,served:false,penalty:pen,opt:c===player?opt:0,red,full,map:false,choice:fixTyre((c.tyre==='soft'&&c.softLeft<=0)?'hard':c.tyre)};
+  c.penSeen=false;
+  if(pen){ c.penalty=0; c.penPass=0; }   // tutte le penalità in sospeso si scontano nella stessa sosta
   c.wantPit=false; c.stops++; c.prevRear=null; c.steer=0; c.lapBad=true;   // il giro in cui si rientra non vale
-  if(c===player) showMsg(pen?(pen>1?'Doppia penalità':'Stop di penalità')+': '+Math.round(pitTotal(c.pit))+' secondi':'Ai box: '+Math.round(pitTotal(c.pit))+' secondi'+(red?' (preavviso −'+red+' s)':''),1.8,true);
+  if(c===player) showMsg(pen?(pen>1?'Doppia penalità':'Stop di penalità')+': '+Math.round(pitTotal(c.pit))+' secondi':'Ai box: '+Math.round(pitTotal(c.pit))+' secondi'+(red?' (preavviso −'+red+' s)':'')+(opt?' · premi 0 per scontare la penalità':''),opt?2.6:1.8,true);
 }
 // sosta da fermi: 4 s, 10 s con la riparazione completa, meno il preavviso (almeno 1 s); la penalità resta di 4 s (sosta di 10 s in tutto);
 // due penalità insieme: 19 s da fermi, 25 s in tutto
@@ -74,16 +78,17 @@ function updatePit(c,dt){
     if(p.t<p.t1+stop&&Math.random()<0.3) puff(c.x,c.y,'#ffd23f',1,90,0.25,3);
     if(!p.served&&p.t>p.t1+stop-0.5){
       if(p.penalty){   // stop di penalità: si sta fermi e basta, niente gomme e niente riparazioni
-        p.served=true; c.wantPit=false;
+        p.served=true; c.wantPit=false; if(p.opt){ c.penalty=0; c.penPass=0; }
         if(c.finPend&&!owesStop(c)) finishCar(c);   // dopo il traguardo: la gara finisce alla liberazione dell’auto
         else if(c===player) showMsg('Penalità scontata: niente gomme né riparazioni',1.8,true);
       } else {
-      p.served=true; c.dmg=p.full?0:Math.round(c.dmg/2); c.flag=false; c.wantPit=false;
+      p.served=true; if(c.penalty) c.penPass=(c.penPass|0)+1;   // pit stop normale: la penalità resta, obbligatoria al prossimo passaggio
+      c.dmg=p.full?0:Math.round(c.dmg/2); c.flag=false; c.wantPit=false;
       newTyres(c,c===player?p.choice:(SESSION&&SESSION.kind==='quali'?aiQualiTyre(c):aiTyre(c)));   // massimo 2 set di morbide
       // il computer usa gli stessi strumenti del giocatore: mappa aggressiva con le dure, se mancano almeno 3 giri
       if(c!==player&&!c.mapUsed&&!SESSION&&c.tyre==='hard'&&lapsLeft(c)>=3&&Math.random()<(c.style==='aggressivo'?0.6:c.style==='paziente'?0.25:0.4)) p.map=true;
       if(p.map&&!c.mapUsed){ c.mapUsed=true; c.emap=3; engineRoll(c,3); }   // mappa aggressiva: 3 giri, rischio motore ×4 (1 tiro già fatto sul traguardo)
-      if(c===player) showMsg((p.full?'Auto riparata':'Danni dimezzati')+', gomme '+TYRES[c.tyre].name.toLowerCase()+(c.emap>0&&p.map?' · mappa aggressiva':''),1.8,true);
+      if(c===player) showMsg((p.full?'Auto riparata':'Danni dimezzati')+', gomme '+TYRES[c.tyre].name.toLowerCase()+(c.emap>0&&p.map?' · mappa aggressiva':'')+(c.penalty?' · penalità al prossimo passaggio':''),1.8,true);
       }
     }
   }

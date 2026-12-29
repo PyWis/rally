@@ -49,19 +49,22 @@ function updateHud(dt){
   hud.wearPct.textContent=Math.round(player.wear)+'%'; hud.wearBar.style.width=player.wear+'%';
   const ty=TYRES[player.tyre]; hud.tyreK.textContent=ty.name; hud.tyreK.style.color=ty.color;
   // pannello dei box: alla sosta, e in bandiera rossa prima della ripartenza (solo gomme)
-  const rf=rfPanel(), pp=player.pit, showPanel=rf||!!(pp&&!pp.served&&!pp.penalty);
+  const rf=rfPanel(), pp=player.pit, showPanel=rf||!!(pp&&!pp.served&&(!pp.penalty||pp.opt));
   if(hud.pitPanel.hidden===showPanel) hud.pitPanel.hidden=!showPanel;
   if(showPanel){
     const choice=rf?(player.rfChoice||player.tyre):pp.choice;
-    setText($('ppTitle'),rf?'Bandiera rossa: scegli le gomme':'Scegli le gomme');
+    setText($('ppTitle'),rf?'Bandiera rossa: scegli le gomme':pp.penalty?'Sconti la penalità':'Scegli le gomme');
     hud.ppT.textContent=Math.max(0,rf?redT:pp.t1+pitStop(pp)-0.5-pp.t).toFixed(1)+' s';
-    hud.pitPanel.querySelectorAll('button[data-tyre]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.tyre===choice?'true':'false'); b.disabled=!tyreOk(b.dataset.tyre,rf);});
+    hud.pitPanel.querySelectorAll('button[data-tyre]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.tyre===choice?'true':'false'); b.disabled=!tyreOk(b.dataset.tyre,rf)||(!rf&&!!pp.penalty);});
     const sl=player.softLeft; $('ppSoft').textContent=MAP.softOnly?'illimitate':rf&&player.tyre==='soft'?'tieni le montate':sl>0?(sl===1?'1 set rimasto':sl+' set rimasti'):'finite';
     if($('ppX').hidden!==rf) $('ppX').hidden=rf;
+    const opt=rf?0:pp.opt; if($('ppPen').hidden===!!opt) $('ppPen').hidden=!opt;   // primo passaggio con una penalità: pit stop o stop and go
+    if(opt){ const bp=hud.pitPanel.querySelector('[data-pp="pen"]'); bp.setAttribute('aria-pressed',pp.penalty?'true':'false');
+      setText($('ppPenT'),'sosta '+(opt>1?PEN2_TIME:PIT_TIME)+' s · niente gomme né riparazioni'); }
     if(!rf){
       const bf=hud.pitPanel.querySelector('[data-pp="full"]'), bm=hud.pitPanel.querySelector('[data-pp="map"]');
-      bf.setAttribute('aria-pressed',pp.full?'true':'false'); bf.disabled=!!MAP.fullRepair;
-      bm.setAttribute('aria-pressed',pp.map?'true':'false'); bm.disabled=player.mapUsed;
+      bf.setAttribute('aria-pressed',pp.full?'true':'false'); bf.disabled=!!MAP.fullRepair||!!pp.penalty;
+      bm.setAttribute('aria-pressed',pp.map?'true':'false'); bm.disabled=player.mapUsed||!!pp.penalty;
       setText($('ppMap'),player.mapUsed?'già usata':'aggressiva · 1 volta');
     }
   }
