@@ -46,7 +46,7 @@ function enterPit(c,rFrom){
   if(c.pit||c.out||c.finished) return;
   const sIn=PIT.sA+clamp(rFrom??130,0,garageS(c.team)-PIT.sA-40), sG=garageS(c.team), sOut=PIT.sD, move=PIT_TIME-PIT_STOP;
   const t1=move*(sG-sIn)/(sOut-sIn);
-  const pen=c.penalty>0; let red=0;
+  const pen=c.penalty|0; let red=0;
   if(c.st&&!c.st.done){
     if(c.st.k==='X'){ if(!pen) red=Math.floor((raceTime-c.st.t0)/10); c.st.done=true; }   // 1 secondo in meno ogni 10 di preavviso
     else if(c.st.k==='E'||c.st.k==='Q') c.st.done=true;                                     // max gomma e stint lungo si annullano ai box
@@ -54,12 +54,14 @@ function enterPit(c,rFrom){
   // il computer sceglie la riparazione completa quando l’auto è messa male
   const full=!pen&&(MAP.fullRepair||(c!==player&&c.dmg>=55&&!lastLap(c)&&Math.random()<0.75));   // Monte Jump: sempre completa
   c.pit={t:0,sIn,sG,sOut,t1,t2:move-t1,served:false,penalty:pen,red,full,map:false,choice:fixTyre((c.tyre==='soft'&&c.softLeft<=0)?'hard':c.tyre)};
-  if(pen) c.penalty--;   // si sconta uno stop and go per volta
+  if(pen){ c.penalty=0; c.penPass=0; c.penSeen=false; }   // tutte le penalità in sospeso si scontano nella stessa sosta
   c.wantPit=false; c.stops++; c.prevRear=null; c.steer=0; c.lapBad=true;   // il giro in cui si rientra non vale
-  if(c===player) showMsg(pen?'Stop di penalità: 10 secondi':'Ai box: '+Math.round(pitTotal(c.pit))+' secondi'+(red?' (preavviso −'+red+' s)':''),1.8,true);
+  if(c===player) showMsg(pen?(pen>1?'Doppia penalità':'Stop di penalità')+': '+Math.round(pitTotal(c.pit))+' secondi':'Ai box: '+Math.round(pitTotal(c.pit))+' secondi'+(red?' (preavviso −'+red+' s)':''),1.8,true);
 }
-// sosta da fermi: 4 s, 10 s con la riparazione completa, meno il preavviso (almeno 1 s); la penalità resta di 4 s
-const pitStop=p=>p.penalty?PIT_STOP:Math.max(1,(p.full?PIT_STOP+6:PIT_STOP)-p.red);
+// sosta da fermi: 4 s, 10 s con la riparazione completa, meno il preavviso (almeno 1 s); la penalità resta di 4 s (sosta di 10 s in tutto);
+// due penalità insieme: 19 s da fermi, 25 s in tutto
+const PEN2_TIME=25;
+const pitStop=p=>p.penalty?(p.penalty>1?PEN2_TIME-(PIT_TIME-PIT_STOP):PIT_STOP):Math.max(1,(p.full?PIT_STOP+6:PIT_STOP)-p.red);
 const pitTotal=p=>p.t1+pitStop(p)+p.t2;
 function updatePit(c,dt){
   const p=c.pit; p.t+=dt;
@@ -111,7 +113,15 @@ function pitEntryCheck(c,near){
   const r=relS(S[near.i]+near.t*SEG[near.i]-PIT.sA);
   if(r<0||r>PIT.sC-PIT.sA) return;
   if(r>50&&near.d>WD[near.i]+20&&onPitLane(c.x,c.y)){enterPit(c,r);return;}
-  if(r>220&&r<300&&(c.flag||c.penalty||(c.st&&c.st.k==='X'&&!c.st.done)||(c!==player&&c.wantPit))) enterPit(c,r);
+  // stop and go: si sconta al primo o al secondo passaggio; al secondo, all’ultimo giro e dopo il traguardo è obbligatorio
+  if(c.penalty){
+    if(r<220) c.penSeen=true;
+    else if(r>=300&&c.penSeen){
+      c.penSeen=false; c.penPass=(c.penPass|0)+1;
+      if(c!==player) c.wantPit=true; else showMsg('Penalità da scontare: al prossimo passaggio il box è obbligatorio',2,true);
+    }
+  }
+  if(r>220&&r<300&&(c.flag||penMust(c)||(c.st&&c.st.k==='X'&&!c.st.done)||(c!==player&&c.wantPit))) enterPit(c,r);
 }
 // ================= limiti della pista e penalità =================
 // Ruote: 4 punti dell’auto (avanti/dietro ±12, ai lati ±8). Un’auto è fuori quando tutte e 4 le ruote
@@ -119,8 +129,10 @@ function pitEntryCheck(c,near){
 // nell’uscita: 10-20 px 10%, 20-30 px 20%, 30-80 px sempre. Oltre 80 px bandiera bianca e nera.
 // Un’uscita dà al massimo un avviso; dopo un avviso gli avvisi si fermano per 2 secondi; se la stessa uscita
 // arriva oltre 80 px l’avviso diventa la penalità.
+// Piste con i rettilinei attaccati ("twin", Aeroporto): passare sull’altro rettilineo è una doppia penalità, in qualifica bandiera nera.
 // 5 avvisi = stop and go. Dopo 2 stop and go (per qualunque motivo) il successivo è la bandiera nera.
 const TL_FREE=10, TL_PEN=80, TL_CD=2, TL_MAX_WARN=5, SG_MAX=2;
+const TWIN_FREE=30;   // rettilinei attaccati: oltre 30 px sull’altro rettilineo è un attraversamento
 const TL_BANDS=[[10,0.10],[20,0.20],[30,1]];   // [da px, probabilità dell’avviso] (fino alla fascia dopo)
 // corsia box allargata: comprende la striscia tra la pista e la corsia, dove si entra e si esce dai box
 function nearPit(x,y){
@@ -143,7 +155,9 @@ function trackLimits(c,near,dt){
   c.tlCd=Math.max(0,(c.tlCd||0)-dt);
   if(state!=='race'||c.pit||c.out||c.gone||c.sink>0||c.blink>0||c.finished) return;
   const off=wheelsOff(c,near);
-  if(off<=TL_FREE){ c.tlLevel=0; c.tlBand=0; return; }   // almeno una ruota entro 10 px dal bordo: l’uscita è finita
+  if(off<=TL_FREE){ c.tlLevel=0; c.tlBand=0; c.twinX=false; return; }   // almeno una ruota entro 10 px dal bordo: l’uscita è finita
+  if(c.twinX) return;                                       // attraversamento già punito in questa uscita
+  if(c.twinOn&&off>TWIN_FREE){ twinCross(c); return; }
   const lv=c.tlLevel|0;
   // fascia raggiunta in questa uscita: alla prima entrata in ogni fascia si estrae l’avviso (una volta sola)
   let band=0; for(let k=0;k<TL_BANDS.length;k++) if(off>TL_BANDS[k][0]) band=k+1;
@@ -167,11 +181,26 @@ function trackLimits(c,near,dt){
     else if(c===player){ showMsg('Limiti della pista: avviso '+c.tlWarn+'/'+TL_MAX_WARN,1.6,true); sfxBeep(330,0.12); }
   }
 }
+// penalità non più rimandabile: secondo passaggio ai box, ultimo giro, oppure gara finita con lo stop and go in sospeso
+const penMust=c=>c.penalty>0&&((c.penPass|0)>=1||!!c.finPend||lastLap(c));
+// attraversamento sull’altro rettilineo: due stop and go (scontati insieme, 25 s) · qualifica: bandiera nera · prove: giro non valido
+function twinCross(c){
+  const why='passaggio sull’altro rettilineo', had=(c.tlLevel|0)===2?1:0;   // uno stop and go già preso in questa stessa uscita conta
+  if(c.tlLevel===1&&!SESSION) c.tlWarn=Math.max(0,(c.tlWarn|0)-1);
+  c.twinX=true; c.tlLevel=2; c.lapBad=true;
+  if(SESSION){
+    if(SESSION.kind==='quali'){ c.fbest=Infinity; blackFlag(c,why); }   // squalificato: perde i tempi e finisce in fondo
+    else if(c===player) showMsg('Altro rettilineo: giro non valido',1.8,true);
+    return;
+  }
+  for(let k=had;k<2&&!c.out;k++) stopGo(c,why);
+  if(c===player&&!c.out) showMsg('Bandiera bianca e nera: '+why+' · doppia penalità, '+PEN2_TIME+' secondi ai box',3,true);
+}
 // bandiera bianca e nera: stop and go ai box; dopo SG_MAX stop and go la penalità successiva è la bandiera nera
 function stopGo(c,why){
   if((c.sg|0)>=SG_MAX){ blackFlag(c,why); return; }
-  c.sg=(c.sg|0)+1; c.penalty=(c.penalty|0)+1; if(c!==player) c.wantPit=true;
-  if(c===player){ showMsg('Bandiera bianca e nera: '+why+' · stop and go '+c.sg+'/'+SG_MAX,2.8,true); sfxBeep(260,0.25); }
+  c.sg=(c.sg|0)+1; c.penalty=(c.penalty|0)+1; if(c!==player&&(penMust(c)||Math.random()<0.5)) c.wantPit=true;   // il computer sceglie il primo o il secondo passaggio
+  if(c===player){ showMsg('Bandiera bianca e nera: '+why+' · stop and go '+c.sg+'/'+SG_MAX+(c.penalty>1?' · 2 penalità insieme: '+PEN2_TIME+' secondi':''),2.8,true); sfxBeep(260,0.25); }
 }
 function blackFlag(c,why){
   c.dsq=true; c.out=true; c.outT=0; c.pit=null; c.penalty=0; c.flag=false; c.wantPit=false; c.hold=false;
@@ -283,7 +312,7 @@ function deploySC(z,laps){
   if(!lead) return;
   // nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, la safety car accompagna le auto al traguardo e rientra subito
   const short=lead.laps===gridLap||lead.laps===scEndLap;
-  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
+  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime, head:null, headT:0, minEnd:0, rolled:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
   showMsg('Safety car in pista · '+z.name+(short?' · rientra al traguardo':''),2.8,true);
 }
 function endSC(){
@@ -296,11 +325,39 @@ function endSC(){
 // auto in fila dietro la safety car: una volta allineate, le doppiate possono accelerare per sdoppiarsi
 const scLive=c=>!c.out&&!c.gone&&!c.finished&&!c.pit&&!c.hold;
 const progOf=c=>c.laps*N+c.progress;
+// auto dietro la safety car, dalla più vicina: d = distanza dalla safety car
+const scQueue=()=>cars.filter(scLive).map(c=>({c,d:((SC.s-carS(c))%L+L)%L})).sort((a,b)=>a.d-b.d);
+function scLined(){   // tutte in fila, senza buchi
+  const q=scQueue(); if(!q.length||q[0].d>400) return false;
+  for(let i=1;i<q.length;i++) if(q[i].d-q[i-1].d>SC_GAP+90) return false;
+  return true;
+}
+// il primo della fila non è il primo in classifica (es. il leader è andato ai box e davanti c’è un doppiato): dopo 3 secondi può sdoppiarsi
+const SC_HEAD=3;
+function scHead(){
+  const h=scQueue().find(o=>!o.c.unlap), first=ORDER.find(scLive);
+  if(!h||h.d>400||!first||h.c===first){ SC.head=null; return; }
+  if(SC.head!==h.c){ SC.head=h.c; SC.headT=raceTime; return; }
+  if(raceTime-SC.headT<SC_HEAD) return;
+  h.c.unlap=true; SC.head=null;
+  showMsg(h.c===player?'Sei in testa alla fila ma non sei primo: puoi sdoppiarti':h.c.name+' in testa alla fila ma non è prima: può sdoppiarsi',2.4,true);
+}
+// auto non allineate (adesso o mai state) quando la gara deve ripartire: una volta su tre un giro in più, estratto una sola volta.
+// Si decide poco prima dell’ultima curva, così la modalità veloce non restituisce la guida per niente
+function scExtra(lead){
+  if(SC.rolled) return;
+  const rl=scRestartLap(); let to;
+  if(lead.laps>=rl) to=lead.laps+1;
+  else if(lead.laps===rl-1&&raceTime-SC.t0>=SC_FREE&&lead.progress>N/2&&((S[F]-carS(lead))%L+L)%L<=handBackD()+400) to=rl+1;
+  else return;
+  SC.rolled=true;
+  if((SC.aligned&&scLined())||Math.random()>=1/3) return;
+  SC.minEnd=to; SC.short=false;
+  showMsg('La vettura non è ancora stata rimossa: un altro giro di safety car',2.8,true);
+}
 function scUnlap(lead){
-  if(!SC.aligned){
-    const q=cars.filter(scLive).map(c=>((SC.s-carS(c))%L+L)%L).sort((a,b)=>a-b);   // distanza dietro la safety car
-    if(!q.length||q[0]>400) return;
-    for(let i=1;i<q.length;i++) if(q[i]-q[i-1]>SC_GAP+90) return;
+  scHead();
+  if(!SC.aligned&&scLined()){
     SC.aligned=true;
     const lp=progOf(lead); let any=false;
     for(const c of cars) if(scLive(c)&&progOf(c)<lp-N){ c.unlap=true; any=true; }
@@ -423,7 +480,7 @@ function scEndAt(){
 }
 // la safety car aspetta che le doppiate abbiano finito di sdoppiarsi (non quando rientra subito), al massimo un giro in più
 const scWaitUnlap=()=>!SC.short&&cars.some(c=>c.unlap&&!c.out&&!c.gone&&!c.finished);
-const scRestartLap=()=>scEndAt()+(scWaitUnlap()?1:0);
+const scRestartLap=()=>Math.max(SC.minEnd,scEndAt()+(scWaitUnlap()?1:0));   // minEnd: giro in più perché la vettura non è stata rimossa
 function scCap(c){
   if(!SC||c.finished||c.pit||c.out) return Infinity;
   if(c.unlap) return Infinity;   // doppiata che si sdoppia: velocità libera

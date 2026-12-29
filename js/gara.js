@@ -15,6 +15,7 @@ const RACE_SECS=24*60, BOOST_MAX=14;   // boost dell’ultimo classificato, qual
 let endT=0, endShown=false, finLive=false, boardT=0, lastBeep=0;
 let rainPlan=null, raining=false, rainLevel=0, forecasts=[], leadProg=0;
 let heavyRain=false, heavyLevel=0;   // doppia pioggia: due piogge attive insieme
+let rainStart=false;     // si parte già sotto la doppia pioggia: la safety car entra al via
 let rainNeutral=false;   // safety car per la doppia pioggia: con gomme da asciutto si guida lo stesso fino al cambio gomme
 let goT=0, contacts=[], pairT=new Map(), pileT=0, pileBlock=0;   // ammucchiate: contatti tra auto registrati dopo il via
 let trackRain=[], floodDone=false, floodRestart=false, redReason='';
@@ -82,7 +83,9 @@ function planRain(){
 //   perLap:{p2,p3,double,doubleLaps}: a ogni giro senza pioggia probabilità p2 di una pioggia di 2 giri e p3 di 3 giri;
 //     a ogni giro che comincia già sotto la pioggia probabilità "double" di una seconda pioggia di doubleLaps giri (doppia pioggia)
 //   hourly:[{name, …regola},…]: ogni ora di orologio vale una delle regole della lista (vedi hourWeather in js/base.js)
-function planTrackRain(){
+//   burst:{chance,laps,start}: con probabilità "chance" doppia pioggia improvvisa (mai annunciata) di "laps" giri, dalla partenza con probabilità "start"
+//   scOnDouble:true: il primo giro di ogni doppia pioggia è sempre sotto safety car
+function planTrackRain(quali){
   const r=hourWeather(MAP)||MAP.rain, out=[]; if(!r||r.none) return out;
   const nl=TIMED?28:LAPS;
   const add=laps=>{const lap=1+Math.floor(Math.random()*nl), start=(lap-1)*N+(0.15+Math.random()*0.6)*N; out.push({start,end:start+laps*N,laps});};
@@ -100,6 +103,10 @@ function planTrackRain(){
       }
     }
   }
+  if(r.burst&&Math.random()<r.burst.chance){   // due piogge identiche; in qualifica mai dal primo istante
+    const start=!quali&&Math.random()<r.burst.start?0:(Math.floor(Math.random()*nl)+0.15+Math.random()*0.6)*N;
+    for(let k=0;k<2;k++) out.push({start,end:start+r.burst.laps*N,laps:r.burst.laps,sudden:true});
+  }
   // fixed: [[da,a],...] pioggia sicura in quei giri; due periodi sovrapposti = doppia pioggia
   if(r.fixed) for(const [a,b] of r.fixed) out.push({start:(a-1)*N,end:b*N,laps:b-a+1,fixed:true});
   if(r.laps||(r.chance!=null&&r.lapsMin)) for(let k=0;k<(r.times||1);k++) if(Math.random()<(r.chance??1))
@@ -113,7 +120,7 @@ function planTrackRain(){
 // previsioni: annunciano ogni pioggia vera 3 volte su 4; in una gara su 10 danno un falso allarme
 function planForecasts(){
   const list=[], periods=[rainPlan,...trackRain].filter(Boolean);
-  for(const p of periods) if(Math.random()<0.75) list.push({rainAt:p.start,real:true,fixed:!!p.fixed});
+  for(const p of periods) if(!p.sudden&&Math.random()<0.75) list.push({rainAt:p.start,real:true,fixed:!!p.fixed});
   if(!(MAP.rain&&MAP.rain.none)&&Math.random()<0.10){
     // momento del falso allarme, lontano dalle piogge vere (se ci sono)
     const nl=TIMED?28:LAPS;
@@ -169,6 +176,7 @@ function beginRace(o){
   if(o.extraRain) trackRain=trackRain.concat(o.extraRain);   // es. sprint bagnata dopo le qualifiche
   raining=rainNow(); rainLevel=raining?1:0;
   {const inP=p=>!!p&&leadProg>=p.start&&leadProg<p.end; heavyRain=((inP(rainPlan)?1:0)+trackRain.filter(inP).length)>=2; heavyLevel=heavyRain?1:0;}
+  rainStart=heavyRain&&!SESSION&&!!(MAP.rain&&MAP.rain.scOnDouble); if(rainStart) rainNeutral=true;
   for(const c of cars){
     if(o.softs) c.softLeft=o.softs[c.key]??2;
     if(MAP.softOnly) c.softLeft=99;                              // Salina: morbide senza limite

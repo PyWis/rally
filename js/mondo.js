@@ -42,6 +42,7 @@ function loadTrack(m){
     w.setTransform(WRES,0,0,WRES,0,0); GW=Math.ceil(W/CELL); GH=Math.ceil(H/CELL);}
   T=buildTrack(m.waypoints); N=T.length;
   HID=hidOf(m,N); TELE=m.teleport?{iA:m.teleport[0]*STEPS,iB:m.teleport[1]*STEPS}:null;
+  TWIN=m.twin?{a:m.twin.a.map(k=>k*STEPS),b:m.twin.b.map(k=>k*STEPS)}:null;
   JUMP=m.jump?m.jump.wp*STEPS:null; JUMP_DMG=m.jump&&m.jump.dmg!=null?m.jump.dmg:12;
   SEG=new Float64Array(N); S=new Float64Array(N+1);
   for(let i=0;i<N;i++){const b=T[(i+1)%N];SEG[i]=Math.hypot(b.x-T[i].x,b.y-T[i].y);S[i+1]=S[i]+SEG[i];}

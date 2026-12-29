@@ -3,7 +3,7 @@
 "use strict";
 // ================= classifica =================
 function score(c){
-  if(SESSION) return -(isFinite(c.fbest)?c.fbest:1e6+c.slot);   // sessioni a tempo: conta il giro migliore
+  if(SESSION) return -(c.dsq?2e6+c.slot:isFinite(c.fbest)?c.fbest:1e6+c.slot);   // sessioni a tempo: conta il giro migliore, gli squalificati in fondo
   if(c.finished) return 1e9+c.laps*1e5-c.finishTime;
   const p=c.laps*N+c.progress;
   if(c.elim) return -5e6+c.elim;   // eliminato dal regolamento: dietro a chi corre, davanti ai ritirati
@@ -122,7 +122,7 @@ function sessionClock(){
 }
 function makeWeather(laps){   // pioggia secondo le regole di una gara di "laps" giri
   const sv=[TIMED,LAPS]; TIMED=false; LAPS=laps;
-  rainPlan=planRain(); trackRain=planTrackRain(); forecasts=planForecasts();
+  rainPlan=planRain(); trackRain=planTrackRain(true); forecasts=planForecasts();
   const wx={rainPlan,trackRain,forecasts,flood:false};
   [TIMED,LAPS]=sv; return wx;
 }

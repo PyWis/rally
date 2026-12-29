@@ -16,6 +16,7 @@ function aiControl(c,dt){
   } else if(!c.finished){
     const prob=Math.min(100,c.dmg+Math.max(0,c.wear));
     const last=lastLap(c);
+    if(penMust(c)) c.wantPit=true;
     if(c.flag||(prob>=c.pitThr&&!last)) c.wantPit=true;
     if(!last){
       if(raining&&rainLevel>0.3&&c.tyre!=='wet') c.wantPit=true;
@@ -126,14 +127,14 @@ function physics(c,ctrl,dt){
   const drive=state==='race';
   c.hitCd=Math.max(0,c.hitCd-dt);
   if(drive){c.lapT=(c.lapT||0)+dt; if(raining) c.wetT=(c.wetT||0)+dt;}   // quanta parte del giro è sul bagnato
-  const near=nearestTrack(c.x,c.y,c.lastIdx); c.near=near;
+  let near=nearestTrack(c.x,c.y,c.lastIdx); if(TWIN) near=twinNear(c,near); c.near=near;
   c.skid=false;
   if(c.pit){updatePit(c,dt); lapCheck(c,near,drive,0,dt); return;}
   // salto (Monte Jump): in volo niente sterzo, niente gas e niente freni; all’atterraggio danni fissi
   if(c.air>0){ airborne(c,dt); lapCheck(c,near,drive,Math.hypot(c.vx,c.vy),dt); return; }
   if(JUMP!=null&&drive&&!c.out&&!(c.sink>0)&&takeOff(c,near)){ lapCheck(c,near,drive,Math.hypot(c.vx,c.vy),dt); return; }
   const tp=T[near.i]; c.off=(c.x-tp.x)*tp.nx+(c.y-tp.y)*tp.ny;
-  const surf=surfaceAt(c.x,c.y,near.d,near.i); c.surf=surf;
+  const surf=c.twinOn?0:surfaceAt(c.x,c.y,near.d,near.i); c.surf=surf;
   if(near.d>WD[near.i]+20&&onPitLane(c.x,c.y)) c.lapBad=true;   // passare dalla corsia box annulla il giro
 
   if(c.out){

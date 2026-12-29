@@ -75,7 +75,7 @@ function updateHud(dt){
   const passed=[...scPassed].find(([c,t])=>raceTime-t<=SC_GRACE);
   if(state==='redflag') stx='<span class="red">Bandiera rossa'+(redReason?' · '+redReason:'')+'</span>';
   else if(player.pit) stx='Box '+Math.max(0,pitTotal(player.pit)-player.pit.t).toFixed(1)+' s';
-  else if(player.penalty&&!player.out) stx='<span class="warn"><i class="bw"></i>Bandiera bianca e nera · stop and go ai box'+(player.penalty>1?' ×'+player.penalty:'')+(player.finPend?' per chiudere la gara':'')+'</span>';
+  else if(player.penalty&&!player.out) stx='<span class="warn"><i class="bw"></i>Bandiera bianca e nera · stop and go ai box'+(player.penalty>1?' ×'+player.penalty:'')+(player.penalty>1?' insieme, '+PEN2_TIME+' s':'')+(player.finPend?' per chiudere la gara':penMust(player)?' · obbligatorio a questo passaggio':' · entro 2 passaggi')+'</span>';
   else if(heavyRain&&rainNeutral&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="sc">Safety car per doppia pioggia · rientra a montare le gomme da pioggia</span>';
   else if(heavyRain&&player.tyre!=='wet'&&!player.out&&!player.finished) stx='<span class="red">Doppia pioggia: con gomme da asciutto non sterzi</span>';
   else if(SC&&passed&&!player.out&&!player.finished) stx='<span class="warn">'+passed[0].name+' ti ha passato · riprendi la posizione: '+Math.max(0,SC_GRACE-(raceTime-passed[1])).toFixed(1)+' s</span>';
@@ -222,7 +222,7 @@ function update(dt){
       const g=relS(SC.s-carS(lead));
       SC.s+=(g>380?140:g<130?SC_SPEED+70:SC_SPEED)*dt;
       if(g<40) SC.s=carS(lead)+80;
-      scUnlap(lead);
+      scUnlap(lead); scExtra(lead);
       if(lead.laps>=scRestartLap()) endSC();
     }
   }
@@ -238,11 +238,17 @@ function update(dt){
       if(now!==raining){raining=now; showMsg(now?(b&&!a?'Inizia a piovere · '+unitTxt(tr.laps):'Inizia a piovere'):'Smette di piovere',2.2,true);
         if(now&&MAP.rain&&MAP.rain.scOnRain&&!SESSION&&!chequered) setTimeout(()=>deploySC({name:'pioggia'}),900);}   // regola della pista: con la pioggia entra la safety car
       if(heavy!==heavyRain&&heavy&&SESSION&&SESSION.kind==='quali') qualiRedFlag();   // qualifiche: bandiera rossa
-      else if(heavy!==heavyRain){heavyRain=heavy;
+      else if(heavy!==heavyRain||(rainStart&&heavy)){heavyRain=heavy; rainStart=false;
         // seconda pioggia iniziata nello stesso giro della prima: entra la safety car e chi ha le gomme da asciutto può guidare fino al cambio gomme
         const lapOf=p=>Math.floor(p.start/N), starts=[a?rainPlan:null,...act].filter(Boolean).map(lapOf);
         const sameLap=starts.some((l,i)=>starts.indexOf(l)!==i);
-        if(heavy&&sameLap&&!SESSION&&!chequered){ deploySC({name:'doppia pioggia'}); if(SC){ SC.rain=true; rainNeutral=true; } }
+        // regola della pista "scOnDouble" (Costa): sempre, e se la safety car è già in pista resta fuori almeno un giro intero
+        const always=!!(MAP.rain&&MAP.rain.scOnDouble);
+        if(heavy&&(sameLap||always)&&!SESSION&&!chequered){
+          const had=!!SC; deploySC({name:'doppia pioggia'});
+          if(SC){ SC.rain=true; rainNeutral=true; const ld=ORDER.find(c=>!c.out&&!c.gone); if(had&&always&&ld) SC.endLaps=Math.max(SC.endLaps,ld.laps+2); }
+          else rainNeutral=false;
+        }
         showMsg(heavy?(rainNeutral?'Doppia pioggia! Safety car: rientra a cambiare le gomme':'Doppia pioggia! Con le gomme da asciutto non si sterza'):'La pioggia cala',2.6,true);}
     }
     if(NEUTRAL&&!NEUTRAL.done&&!chequered&&leadProg>=NEUTRAL.at){
