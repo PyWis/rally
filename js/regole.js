@@ -317,7 +317,7 @@ function deploySC(z,laps){
   if(!lead) return;
   // nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, la safety car accompagna le auto al traguardo e rientra subito
   const short=lead.laps===gridLap||lead.laps===scEndLap;
-  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime, head:null, headT:0, minEnd:0, rolled:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
+  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime, head:null, headT:0, minEnd:0, rolled:false, crossed:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
   showMsg('Safety car in pista · '+z.name+(short?' · rientra al traguardo':''),2.8,true);
 }
 function endSC(){
@@ -344,7 +344,7 @@ function scHead(){
   const h=scQueue().find(o=>!o.c.unlap), first=ORDER.find(scLive);
   if(!h||h.d>400||!first||h.c===first){ SC.head=null; return; }
   if(SC.head!==h.c){ SC.head=h.c; SC.headT=raceTime; return; }
-  if(raceTime-SC.headT<SC_HEAD) return;
+  if(raceTime-SC.headT<SC_HEAD||!SC.crossed) return;
   h.c.unlap=true; SC.head=null;
   showMsg(h.c===player?'Sei in testa alla fila ma non sei primo: puoi sdoppiarti':h.c.name+' in testa alla fila ma non è prima: può sdoppiarsi',2.4,true);
 }
@@ -370,7 +370,9 @@ function scTrain(){
   return q.slice(0,n).map(o=>o.c);
 }
 // via libera alle doppiate della lista: quelle dietro al primo e quelle finite tra lui e la safety car
+// (mai prima che la safety car abbia superato il traguardo)
 function scRelease(lead,list){
+  if(!SC.crossed) return [];
   const lp=progOf(lead), sL=carS(lead), gSC=relS(SC.s-sL), out=[];
   for(const c of list){
     if(c===lead||c.unlap) continue;
@@ -568,7 +570,7 @@ function rollStart(order,uneven,pen){
     c.near=nearestTrack(c.x,c.y,p.i); s-=SC_GAP-10;
   }
   // rolled: niente giro extra per la vettura da rimuovere · t0: nessun sorpasso libero nei primi secondi
-  SC={s:carS(order[0])+200, endLaps:lap+1, short:false, aligned:true, t0:raceTime-SC_FREE, head:null, headT:0, minEnd:0, rolled:true, rollT:raceTime+2, ghost:!!MAP.noSC};
+  SC={s:carS(order[0])+200, endLaps:lap+1, short:false, aligned:true, t0:raceTime-SC_FREE, head:null, headT:0, minEnd:0, rolled:true, crossed:true, rollT:raceTime+2, ghost:!!MAP.noSC};
   for(const c of order){ c.slowAt=null; c.unlap=c.laps<lap; c.unlapP=c.unlap?progOf(c):null; }
   showMsg('Partenza lanciata: un giro '+(SC.ghost?'di lancio, niente sorpassi':'dietro la safety car')+(player&&player.unlap?' · sei doppiato: puoi sdoppiarti':uneven?' · le doppiate possono sdoppiarsi':'')
     +(pen.includes(player)?' · penalità non scontata: parti in fondo':''),3.2,true);
