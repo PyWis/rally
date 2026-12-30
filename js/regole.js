@@ -317,7 +317,7 @@ function deploySC(z,laps){
   if(!lead) return;
   // nel primo giro dopo una partenza dalla griglia, o nel giro in cui è appena rientrata, la safety car accompagna le auto al traguardo e rientra subito
   const short=lead.laps===gridLap||lead.laps===scEndLap;
-  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime, head:null, headT:0, minEnd:0, rolled:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
+  SC={s:carS(lead)+320, endLaps:lead.laps+(short?1:(laps||2)), short, aligned:false, t0:raceTime, head:null, headT:0, minEnd:0, rolled:false, crossed:false};   // di base 2 giri; la safety car fissa della pista usa "scLaps"
   showMsg('Safety car in pista · '+z.name+(short?' · rientra al traguardo':''),2.8,true);
 }
 function endSC(){
@@ -344,7 +344,7 @@ function scHead(){
   const h=scQueue().find(o=>!o.c.unlap), first=ORDER.find(scLive);
   if(!h||h.d>400||!first||h.c===first){ SC.head=null; return; }
   if(SC.head!==h.c){ SC.head=h.c; SC.headT=raceTime; return; }
-  if(raceTime-SC.headT<SC_HEAD) return;
+  if(raceTime-SC.headT<SC_HEAD||!SC.crossed) return;
   h.c.unlap=true; SC.head=null;
   showMsg(h.c===player?'Sei in testa alla fila ma non sei primo: puoi sdoppiarti':h.c.name+' in testa alla fila ma non è prima: può sdoppiarsi',2.4,true);
 }
@@ -370,7 +370,9 @@ function scTrain(){
   return q.slice(0,n).map(o=>o.c);
 }
 // via libera alle doppiate della lista: quelle dietro al primo e quelle finite tra lui e la safety car
+// (mai prima che la safety car abbia superato il traguardo)
 function scRelease(lead,list){
+  if(!SC.crossed) return [];
   const lp=progOf(lead), sL=carS(lead), gSC=relS(SC.s-sL), out=[];
   for(const c of list){
     if(c===lead||c.unlap) continue;
@@ -451,14 +453,18 @@ function knockoutTick(){
 // ================= bandiera rossa: rientro ai box in corteo =================
 // Il computer guida tutte le auto: davanti la safety car (solo disegnata, e mai nelle piste che non la prevedono), poi il primo,
 // che è anche il primo a entrare ai box, e dietro le altre in ordine di classifica. Chi è fisicamente davanti a un’auto messa
-// meglio si sposta di lato, si ferma e la lascia passare. Giri e posizioni restano quelli del momento della bandiera rossa.
+// meglio si sposta di lato, si ferma e la lascia passare. Le posizioni restano quelle del momento della bandiera rossa.
+// Ogni passaggio del primo al traguardo (corsia box compresa) manda avanti di un giro la gara, vedi redLap.
 // rem: strada che manca all’ingresso dei box (negativa = già nella corsia) · off: distanza dal centro della pista
 const ROLL_LEAD=360, ROLL_MAX=520, ROLL_PIT=230, ROLL_ACC=520;
 function redRoll(then){
   const ord=standings().filter(c=>!c.out&&!c.gone), lead=ord[0];
   const gap=SC&&lead?clamp(relS(SC.s-carS(lead)),120,400):220;
   SC=null; autoSC=false; state='redflag'; for(const k in input) input[k]=false;
-  RED={q:[],then:then||null,done:false,t:0,sc:null};
+  RED={q:[],then:then||null,done:false,t:0,sc:null,rank:[],laps:0};
+  // chi corre ancora, in ordine, con i giri interi di distacco dal primo (chi ha appena tagliato il traguardo non doppia nessuno)
+  const run=ord.filter(c=>!c.finished&&!c.finPend);
+  RED.rank=run.map(c=>({c,down:Math.floor((progOf(run[0])-progOf(c))/N)})); RED.laps=run.length?run[0].laps:0;
   const box=new Set();
   for(const c of ord){
     Object.assign(c,{air:0,sink:0,blink:0,steer:0,braking:false,prevRear:null,skid:false,tow:0});
@@ -477,10 +483,18 @@ function redRoll(then){
 }
 // il tratto nascosto del teleporter si salta
 function rollSkip(rem){ const i=pointAt(PIT.sA-rem,0).i; if(!HID[i]) return rem; let r=rem; for(let k=i;HID[k%N];k++) r-=SEG[k%N]; return r; }
+// un passaggio al traguardo durante il corteo: la gara avanza di un giro per tutti, i distacchi in giri non cambiano.
+// La gara non finisce in corteo: resta sempre almeno un giro da correre
+function redLap(){
+  if(!RED.rank.length||(!TIMED&&RED.laps>=LAPS-1)) return;
+  RED.laps++; redLaps++; elimLap=Math.max(elimLap,RED.laps);   // eliminazione: i giri in corteo non eliminano nessuno
+  RED.rank.forEach(({c,down},k)=>{ c.laps=Math.max(0,RED.laps-down); c.progress=-1-k; });
+  showMsg('Bandiera rossa · giro '+(RED.laps+1)+(TIMED?'':'/'+LAPS),1.8,true);
+}
 function rollTick(dt){
   RED.t+=dt; let moving=false;
   RED.q.forEach((o,k)=>{
-    const c=o.c, pre=RED.q[k-1], stop=-(PIT.sC-30-PIT.sA-k*RED.gap), left=o.rem-stop;   // il primo si ferma in fondo alla corsia
+    const c=o.c, rem0=o.rem, pre=RED.q[k-1], stop=-(PIT.sC-30-PIT.sA-k*RED.gap), left=o.rem-stop;   // il primo si ferma in fondo alla corsia
     const aside=o.rem>0&&RED.q.some((b,j)=>j<k&&b.rem>o.rem);
     let v=k?ROLL_MAX:ROLL_LEAD;
     if(aside) v=0;
@@ -490,6 +504,7 @@ function rollTick(dt){
     v=Math.min(v,Math.sqrt(2*400*Math.max(0,left)));
     o.v+=clamp(v-o.v,-ROLL_ACC*1.6*dt,ROLL_ACC*dt); const there=left<2&&o.v<60; if(there) o.v=0; else moving=true;
     o.rem=there?stop:Math.max(stop,rollSkip(o.rem-o.v*dt));   // arrivata: posto esatto, così gli scarti non si sommano
+    if(!k&&Math.floor((PIT.sA-S[F]-o.rem)/L)>Math.floor((PIT.sA-S[F]-rem0)/L)) redLap();
     const s2=PIT.sA-o.rem, i=pointAt(s2,0).i, to=aside?WD[i]-28:o.rem<300?pitOff(s2):0;
     o.off+=clamp(to-o.off,-240*dt,240*dt);
     const p=pointAt(s2,o.off), dx=p.x-c.x, dy=p.y-c.y, d=Math.hypot(dx,dy);
@@ -555,7 +570,7 @@ function rollStart(order,uneven,pen){
     c.near=nearestTrack(c.x,c.y,p.i); s-=SC_GAP-10;
   }
   // rolled: niente giro extra per la vettura da rimuovere · t0: nessun sorpasso libero nei primi secondi
-  SC={s:carS(order[0])+200, endLaps:lap+1, short:false, aligned:true, t0:raceTime-SC_FREE, head:null, headT:0, minEnd:0, rolled:true, rollT:raceTime+2, ghost:!!MAP.noSC};
+  SC={s:carS(order[0])+200, endLaps:lap+1, short:false, aligned:true, t0:raceTime-SC_FREE, head:null, headT:0, minEnd:0, rolled:true, crossed:true, rollT:raceTime+2, ghost:!!MAP.noSC};
   for(const c of order){ c.slowAt=null; c.unlap=c.laps<lap; c.unlapP=c.unlap?progOf(c):null; }
   showMsg('Partenza lanciata: un giro '+(SC.ghost?'di lancio, niente sorpassi':'dietro la safety car')+(player&&player.unlap?' · sei doppiato: puoi sdoppiarti':uneven?' · le doppiate possono sdoppiarsi':'')
     +(pen.includes(player)?' · penalità non scontata: parti in fondo':''),3.2,true);
@@ -708,7 +723,7 @@ function finishCar(c){
   if(c===player&&SESSION) showMsg('Sessione conclusa · '+fmt(c.fbest),2.2,true);
   else if(c===player){
     showMsg(c.finishPos===1?'Vittoria!':c.finishPos+'° posto',2.5);
-    if(!TIMED&&!redEnd){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
+    if(!TIMED&&!redEnd&&!redLaps){const r=SAVE.records[recKey()]||(SAVE.records[recKey()]={}); if(!(r.race<=c.finishTime)){r.race=+c.finishTime.toFixed(3); store();}}
   }
 }
 function lastLap(c){

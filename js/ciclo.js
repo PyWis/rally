@@ -227,9 +227,10 @@ function update(dt){
   if(SC&&state==='race'){
     const lead=ORDER.find(c=>!c.out&&!c.gone);
     if(lead){
-      const g=relS(SC.s-carS(lead));
+      const g=relS(SC.s-carS(lead)), f0=relS(SC.s-S[F]);
       SC.s+=(g>380?140:g<130?SC_SPEED+70:SC_SPEED)*dt;
       if(g<40) SC.s=carS(lead)+80;
+      const f1=relS(SC.s-S[F]); if(f0<0&&f1>=0&&f1-f0<L/4) SC.crossed=true;   // da qui le doppiate possono sdoppiarsi
       scUnlap(lead); scExtra(lead);
       if(lead.laps>=scRestartLap()) endSC();
     }
